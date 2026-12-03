@@ -2,8 +2,8 @@ package bruhcollective.itaysonlab.jetispot.core
 
 import android.os.Looper
 import bruhcollective.itaysonlab.jetispot.playback.service.refl.SpReflect
-import bruhcollective.itaysonlab.jetispot.playback.sp.AndroidSinkOutput
 import bruhcollective.itaysonlab.jetispot.playback.sp.LowToHighQualityPicker
+import bruhcollective.itaysonlab.jetispot.playback.sp.SnapcastSinkOutput
 import bruhcollective.itaysonlab.jetispot.proto.AudioNormalization
 import xyz.gianlu.librespot.audio.decoders.AudioQuality
 import xyz.gianlu.librespot.player.Player
@@ -14,7 +14,8 @@ import javax.inject.Singleton
 @Singleton
 class SpPlayerManager @Inject constructor(
   private val sessionManager: SpSessionManager,
-  private val configurationManager: SpConfigurationManager
+  private val configurationManager: SpConfigurationManager,
+  private val snapcastManager: SnapcastManager,
 ) {
   @Volatile
   private var _player: Player? = null
@@ -44,10 +45,11 @@ class SpPlayerManager @Inject constructor(
 
   fun createPlayer() {
     if (_player != null) return
-    _player = verifyNotMainThread {
-      Player(PlayerConfiguration.Builder().apply {
+    verifyNotMainThread {
+      snapcastManager.start { _player }
+      _player = Player(PlayerConfiguration.Builder().apply {
         setOutput(PlayerConfiguration.AudioOutput.CUSTOM)
-        setOutputClass(AndroidSinkOutput::class.java.name)
+        setOutputClass(SnapcastSinkOutput::class.java.name)
 
         val config = configurationManager.syncPlayerConfig()
         setCrossfadeDuration(config.crossfade)
@@ -82,6 +84,7 @@ class SpPlayerManager @Inject constructor(
     _player?.close()
     _player = null
     _playerReflect = null
+    snapcastManager.stop()
   }
 
   //

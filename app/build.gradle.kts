@@ -204,8 +204,9 @@ dependencies {
     implementation(libs.androidx.media2.session)
     implementation(libs.androidx.media2.player)
 
-    // Librespot
+    // Librespot & Snapcast (in-process JNI)
     implementation(project(":lib-librespot-android"))
+    implementation(libs.snapcast.android)
 
     // Data - Network
     implementation(libs.retrofit)
