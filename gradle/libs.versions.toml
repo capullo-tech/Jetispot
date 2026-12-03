@@ -36,6 +36,7 @@ protobufPlugin = "0.9.5"
 retrofit = "2.9.0"
 room = "2.7.2" # max: 2.7.2 https://mvnrepository.com/artifact/androidx.room/room-runtime?
 slf4jHandroid = "2.0.13"
+snapcast = "v0.34.0"
 
 [libraries]
 accompanist-navigation-material = { group = "com.google.accompanist", name = "accompanist-navigation-material", version.ref = "accompanist" }
@@ -80,6 +81,7 @@ mmkv = { module = "com.tencent:mmkv", version.ref = "mmkv" }
 protobuf-java = { module = "com.google.protobuf:protobuf-java", version.ref = "protobufJava" }
 retrofit = { module = "com.squareup.retrofit2:retrofit", version.ref = "retrofit" }
 slf4j-handroid = { module = "com.gitlab.mvysny.slf4j:slf4j-handroid", version.ref = "slf4jHandroid" }
+snapcast-android = { module = "com.github.capullo-tech:lib-snapcast-android", version.ref = "snapcast" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

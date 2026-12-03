@@ -60,6 +60,7 @@
 -keep class xyz.gianlu.librespot.** { *; }
 -keep class xyz.gianlu.librespot.audio.decoders.** {*;}
 -keep class bruhcollective.itaysonlab.jetispot.playback.sp.AndroidSinkOutput { *; }
+-keep class bruhcollective.itaysonlab.jetispot.playback.sp.SnapcastSinkOutput { *; }
 -keep class bruhcollective.itaysonlab.jetispot.playback.sp.AndroidNativeDecoder { *; }
 
 # gson rules
