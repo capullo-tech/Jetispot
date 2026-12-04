@@ -36,7 +36,7 @@ protobufPlugin = "0.9.5"
 retrofit = "2.9.0"
 room = "2.7.2" # max: 2.7.2 https://mvnrepository.com/artifact/androidx.room/room-runtime?
 slf4jHandroid = "2.0.13"
-snapcast = "v0.34.0"
+snapcast = "v0.35.0"
 
 [libraries]
 accompanist-navigation-material = { group = "com.google.accompanist", name = "accompanist-navigation-material", version.ref = "accompanist" }
