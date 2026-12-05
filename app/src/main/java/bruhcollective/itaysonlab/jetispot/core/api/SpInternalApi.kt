@@ -91,11 +91,14 @@ interface SpInternalApi {
   companion object {
     fun buildDacRequestForHome (bFacet: String = "default") = DacRequest.newBuilder().apply {
       uri = "dac:home" // dac:home-static
-      featureRequest = com.google.protobuf.Any.pack(HomeViewServiceRequest.newBuilder().apply {
-        facet = bFacet
-        clientTimezone = TimeZone.getDefault().id
-        putFeatureFlags("ic_flag_enabled", "true")
-      }.build())
+      featureRequest = com.google.protobuf.Any.newBuilder()
+        .setTypeUrl("type.googleapis.com/com.spotify.home.dac.viewservice.v1.proto.HomeViewServiceRequest")
+        .setValue(HomeViewServiceRequest.newBuilder().apply {
+          facet = bFacet
+          clientTimezone = TimeZone.getDefault().id
+          putFeatureFlags("ic_flag_enabled", "true")
+        }.build().toByteString())
+        .build()
       clientInfo = DacRequest.ClientInfo.newBuilder().apply {
         appName = "ANDROID_MUSIC_APP"
         version = SpUtils.SPOTIFY_APP_VERSION

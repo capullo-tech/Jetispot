@@ -38,13 +38,13 @@ android {
         }
     }
 
-    compileSdk = 36
+    compileSdk = libs.versions.compileSdk.get().toInt()
 
     defaultConfig {
         applicationId = "bruhcollective.itaysonlab.jetispot"
 
-        minSdk = 23
-        targetSdk = 36
+        minSdk = libs.versions.minSdk.get().toInt()
+        targetSdk = libs.versions.compileSdk.get().toInt()
         versionCode = 1000
         versionName = StringBuilder("${versionMajor}.${versionMinor}.${versionPatch}").apply {
             if (!isStable) append("-beta.${versionBuild}")
@@ -70,13 +70,6 @@ android {
                 include("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
                 isUniversalApk = false
             }
-        }
-    }
-
-    //source sets in .kts
-    sourceSets {
-        getByName("main") {
-            java.srcDir("src/main/libs")
         }
     }
 
@@ -200,7 +193,6 @@ dependencies {
 
     // Playback
     implementation(libs.kotlinx.coroutines.guava)
-    implementation(libs.slf4j.handroid)
     implementation(libs.androidx.media2.session)
     implementation(libs.androidx.media2.player)
 
@@ -211,7 +203,9 @@ dependencies {
     // Data - Network
     implementation(libs.retrofit)
     implementation(libs.converter.moshi)
-    implementation(libs.converter.protobuf)
+    implementation(libs.converter.protobuf) {
+        exclude(group = "com.google.protobuf", module = "protobuf-java")
+    }
     implementation(libs.logging.interceptor)
 
     // Data - SQL
@@ -221,21 +215,20 @@ dependencies {
 
     // Data - Proto
     implementation(libs.androidx.datastore)
-    implementation(libs.protobuf.java)
     implementation(libs.mmkv)
 }
 
 //https://stackoverflow.com/questions/65390807/unresolved-reference-protoc-when-using-gradle-protocol-buffers
 protobuf {
     protoc {
-        artifact = "com.google.protobuf:protoc:3.21.5"
+        artifact = "com.google.protobuf:protoc:${libs.versions.protobufJava.get()}"
     }
 
     generateProtoTasks {
         all().forEach {
             it.builtins {
                 create("java") {
-                    //option("lite")
+                    option("lite")
                 }
             }
         }

@@ -167,6 +167,8 @@ class SnapcastManager @Inject constructor(
                     metadata?.albumName?.let { put("album", it) }
                     metadata?.artist?.let { put("artist", JSONArray().put(it)) }
                 }
+                val playerState = runCatching { player?.stateWrapper?.state }.getOrNull()
+                val isPlaying = playerState != null && playerState.isPlaying && !playerState.isPaused
                 val result = JSONObject().apply {
                     put("canGoNext", true)
                     put("canGoPrevious", true)
@@ -174,7 +176,7 @@ class SnapcastManager @Inject constructor(
                     put("canPause", true)
                     put("canSeek", false)
                     put("canControl", true)
-                    put("playbackStatus", if (player?.isActive == true) "playing" else "paused")
+                    put("playbackStatus", if (isPlaying) "playing" else "paused")
                     put("metadata", metaJson)
                 }
                 if (id != null) {

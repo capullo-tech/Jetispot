@@ -26,7 +26,7 @@ import bruhcollective.itaysonlab.jetispot.ui.dac.components_plans.FallbackPlanCo
 import bruhcollective.itaysonlab.jetispot.ui.dac.components_plans.MultiUserMemberComponentBinder
 import bruhcollective.itaysonlab.jetispot.ui.dac.components_plans.PlanComponentBinder
 import bruhcollective.itaysonlab.jetispot.ui.dac.components_plans.SingleUserComponentBinder
-import com.google.protobuf.Message
+import com.google.protobuf.MessageLite
 import com.spotify.allplans.v1.DisclaimerComponent
 import com.spotify.allplans.v1.PlanComponent
 import com.spotify.home.dac.component.heading.v1.proto.RecsplanationHeadingSingleTextComponent
@@ -54,7 +54,7 @@ import com.spotify.planoverview.v1.SingleUserTrialComponent
 
 @Composable
 fun DacRender(
-  item: Message
+  item: MessageLite
 ) {
   when (item) {
     // AllPlans / PlanOverview

@@ -70,15 +70,17 @@ class SpSessionManager @Inject constructor(
         .setStoredCredentialsFile(File(appContext.filesDir, SP_CREDENTIALS_FILE ))
         .build()
 
-    fun createAndSetupSession(username: String, decryptedBlob: ByteArray) {
-        try {
+    fun createAndSetupSession(username: String, decryptedBlob: ByteArray): Boolean {
+        return try {
             val newSession = createSession()
                 .blob(username, decryptedBlob)
                 .create()
             setSession(newSession)
+            true
         } catch (e: Exception) {
             val errorMessage = e.message ?: "Failed to create session"
             _sessionState.value = SessionState.Error(errorMessage)
+            false
         }
     }
     fun isSignedIn() = _session?.isValid == true

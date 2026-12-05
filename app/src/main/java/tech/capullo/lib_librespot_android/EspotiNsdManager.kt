@@ -3,7 +3,7 @@ package tech.capullo.lib_librespot_android
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.util.Log
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import javax.inject.Inject
 import kotlin.coroutines.resume
@@ -14,7 +14,7 @@ class EspotiNsdManager @Inject constructor(
     val server: EspotiZeroconfServer,
 ) {
 
-    suspend fun start() = coroutineScope {
+    suspend fun start() {
         val listeningPort = server.initAndGetPort()
 
         val serviceInfo = NsdServiceInfo().apply {
@@ -23,23 +23,38 @@ class EspotiNsdManager @Inject constructor(
             port = listeningPort
         }
 
+        var registrationListener: NsdManager.RegistrationListener? = null
         try {
-            registerNsdService(serviceInfo)
+            registrationListener = registerNsdService(serviceInfo)
             server.listen()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Error starting server", e)
+        } finally {
+            registrationListener?.let { listener ->
+                runCatching { nsdManager.unregisterService(listener) }
+                    .onFailure { Log.w(TAG, "Error unregistering NSD service", it) }
+            }
+            server.close()
         }
     }
 
-    suspend fun registerNsdService(serviceInfo: NsdServiceInfo) =
+    suspend fun registerNsdService(serviceInfo: NsdServiceInfo): NsdManager.RegistrationListener =
         suspendCancellableCoroutine { continuation ->
             val registrationListener = object : NsdManager.RegistrationListener {
                 override fun onServiceRegistered(nsdServiceInfo: NsdServiceInfo) {
-                    continuation.resume(Unit)
+                    if (continuation.isActive) {
+                        continuation.resume(this)
+                    } else {
+                        runCatching { nsdManager.unregisterService(this) }
+                    }
                 }
 
                 override fun onRegistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {
-                    continuation.resumeWithException(Exception("Registration failed: $errorCode"))
+                    if (continuation.isActive) {
+                        continuation.resumeWithException(Exception("Registration failed: $errorCode"))
+                    }
                 }
 
                 override fun onServiceUnregistered(arg0: NsdServiceInfo) {
@@ -56,7 +71,7 @@ class EspotiNsdManager @Inject constructor(
             )
 
             continuation.invokeOnCancellation {
-                nsdManager.unregisterService(registrationListener)
+                runCatching { nsdManager.unregisterService(registrationListener) }
             }
         }
 
