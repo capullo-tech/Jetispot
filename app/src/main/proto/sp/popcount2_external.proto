@@ -2,8 +2,6 @@ syntax = "proto2";
 
 package spotify.popcount2.proto;
 
-option optimize_for = CODE_SIZE;
-
 message PopcountRequest {
     
 }

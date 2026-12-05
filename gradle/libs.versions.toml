@@ -78,7 +78,7 @@ logging-interceptor = { module = "com.squareup.okhttp3:logging-interceptor", ver
 material-motion-compose-navigation = { module = "io.github.fornewid:material-motion-compose-navigation", version.ref = "materialMotionComposeNavigation" }
 material-motion-compose-core = { module = "io.github.fornewid:material-motion-compose-core", version.ref = "materialMotionComposeCore" }
 mmkv = { module = "com.tencent:mmkv", version.ref = "mmkv" }
-protobuf-java = { module = "com.google.protobuf:protobuf-java", version.ref = "protobufJava" }
+protobuf-javalite = { module = "com.google.protobuf:protobuf-javalite", version.ref = "protobufJava" }
 retrofit = { module = "com.squareup.retrofit2:retrofit", version.ref = "retrofit" }
 slf4j-handroid = { module = "com.gitlab.mvysny.slf4j:slf4j-handroid", version.ref = "slf4jHandroid" }
 snapcast-android = { module = "com.github.capullo-tech:lib-snapcast-android", version.ref = "snapcast" }

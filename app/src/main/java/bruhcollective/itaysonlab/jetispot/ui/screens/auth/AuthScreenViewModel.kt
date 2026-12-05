@@ -29,6 +29,9 @@ class AuthScreenViewModel @Inject constructor(
     private val _isAuthInProgress = mutableStateOf(true)
     val isAuthInProgress: State<Boolean> = _isAuthInProgress
 
+    private val _authError = mutableStateOf<String?>(null)
+    val authError: State<String?> = _authError
+
     init {
         _isAuthInProgress.value = true
 
@@ -37,11 +40,16 @@ class AuthScreenViewModel @Inject constructor(
         }
         viewModelScope.launch {
             spSessionManager.sessionState.collect {
-                it?.let { sessionState ->
-                    if (sessionState is SpSessionManager.SessionState.Created) {
+                when (it) {
+                    is SpSessionManager.SessionState.Created -> {
+                        _authError.value = null
                         authManager.authSuccess()
                         _isAuthInProgress.value = false
                     }
+                    is SpSessionManager.SessionState.Error -> {
+                        _authError.value = it.message
+                    }
+                    null -> Unit
                 }
             }
         }

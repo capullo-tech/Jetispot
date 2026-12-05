@@ -1,8 +1,6 @@
 syntax = "proto3";
 
 package spotify.collection.proto.v2;
-
-option optimize_for = CODE_SIZE;
 option java_package = "com.spotify.collection2.v2.proto";
 
 message PageRequest {

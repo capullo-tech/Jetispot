@@ -1,36 +1,63 @@
 package tech.capullo.lib_librespot_android
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.net.ServerSocket
+import java.net.SocketException
 import javax.inject.Inject
 
 class EspotiZeroconfServer @Inject constructor(val espotiConnectHandler: EspotiConnectHandler) {
 
     val dispatcher: CoroutineDispatcher = Dispatchers.IO
-    private lateinit var serverSocket: ServerSocket
+
+    @Volatile
+    private var serverSocket: ServerSocket? = null
 
     @Throws(IOException::class)
-    fun initAndGetPort(): Int = ServerSocket(0).also { serverSocket = it }.localPort
+    fun initAndGetPort(): Int {
+        close()
+        return ServerSocket(0).also { serverSocket = it }.localPort
+    }
 
-    private suspend fun serverSocketAccept() = withContext(dispatcher) { serverSocket.accept() }
+    fun close() {
+        val sock = serverSocket
+        serverSocket = null
+        if (sock != null && !sock.isClosed) {
+            runCatching { sock.close() }
+        }
+    }
 
-    suspend fun listen() = coroutineScope {
-        while (true) {
-            val socket = serverSocketAccept()
-            try {
-                val sessionConnected = espotiConnectHandler.onConnect(socket)
-                if (sessionConnected) {
-                    socket.close()
+    suspend fun listen() = withContext(dispatcher) {
+        val completionHandle = coroutineContext[Job]?.invokeOnCompletion { close() }
+        try {
+            while (isActive) {
+                val sock = serverSocket ?: break
+                val socket = try {
+                    sock.accept()
+                } catch (e: SocketException) {
+                    if (!isActive || sock.isClosed) break
+                    throw e
                 }
-            } catch (e: Exception) {
-                e.printStackTrace()
-            } finally {
-                socket.close()
+                val sessionConnected = try {
+                    espotiConnectHandler.onConnect(socket)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                    false
+                } finally {
+                    runCatching { socket.close() }
+                }
+                if (sessionConnected) break
             }
+        } finally {
+            completionHandle?.dispose()
+            close()
         }
     }
 }

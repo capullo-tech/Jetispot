@@ -22,7 +22,7 @@ fun AuthScreen(
     val navController = LocalNavigationController.current
 
     if (viewModel.isAuthInProgress.value) {
-        AuthScreenContent()
+        AuthScreenContent(errorMessage = viewModel.authError.value)
     } else {
         LaunchedEffect(Unit) {
             viewModel.onAuthSuccess(navController)
@@ -31,7 +31,7 @@ fun AuthScreen(
 }
 
 @Composable
-fun AuthScreenContent() {
+fun AuthScreenContent(errorMessage: String? = null) {
 
     Column(
         modifier = Modifier
@@ -74,6 +74,13 @@ fun AuthScreenContent() {
                 text = "Discoverable on the local network as: Jetispot",
                 fontWeight = FontWeight.SemiBold
             )
+            if (!errorMessage.isNullOrBlank()) {
+                Text(
+                    text = errorMessage,
+                    color = MaterialTheme.colorScheme.error,
+                    fontWeight = FontWeight.Medium
+                )
+            }
         }
     }
 }

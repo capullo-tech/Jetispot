@@ -4,8 +4,6 @@ package spotify.identity.v3;
 
 import "google/protobuf/field_mask.proto";
 import "google/protobuf/wrappers.proto";
-
-option optimize_for = CODE_SIZE;
 option java_outer_classname = "IdentityV3";
 option java_package = "com.spotify.identity.proto.v3";
 

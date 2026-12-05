@@ -37,7 +37,7 @@ import bruhcollective.itaysonlab.jetispot.ui.navigation.LocalNavigationControlle
 import bruhcollective.itaysonlab.jetispot.ui.shared.PagingErrorPage
 import bruhcollective.itaysonlab.jetispot.ui.shared.PagingLoadingPage
 import com.google.protobuf.Any
-import com.google.protobuf.Message
+import com.google.protobuf.MessageLite
 import com.spotify.dac.api.components.VerticalListComponent
 import com.spotify.dac.api.v1.proto.DacResponse
 import com.spotify.dac.player.v1.proto.PlayCommand
@@ -162,7 +162,7 @@ class DacViewModel @Inject constructor(
     }
   }
 
-  private fun parseMessages(list: List<Any>): List<Message> = list.map { item ->
+  private fun parseMessages(list: List<Any>): List<MessageLite> = list.map { item ->
     try {
       item.dynamicUnpack()
     } catch (e: ClassNotFoundException) {
@@ -187,7 +187,7 @@ class DacViewModel @Inject constructor(
   }
 
   sealed class State {
-    class Loaded(val sticky: Message?, val data: List<Message>) : State()
+    class Loaded(val sticky: MessageLite?, val data: List<MessageLite>) : State()
     class Error(val error: Exception) : State()
     object Loading : State()
   }

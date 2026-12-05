@@ -2,12 +2,15 @@ package tech.capullo.lib_librespot_android
 
 import android.util.Log
 import bruhcollective.itaysonlab.jetispot.core.SpSessionManager
+import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.spotify.connectstate.Connect
 import kotlinx.coroutines.coroutineScope
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import xyz.gianlu.librespot.Version
 import xyz.gianlu.librespot.common.Utils
 import xyz.gianlu.librespot.crypto.DiffieHellman
+import xyz.gianlu.librespot.mercury.MercuryRequests
 import java.io.DataInputStream
 import java.io.IOException
 import java.io.OutputStream
@@ -197,6 +200,15 @@ class EspotiConnectHandler @Inject constructor(
         val decrypted = aes.doFinal(encrypted)
 
         try {
+            if (!spSessionManager.createAndSetupSession(username, decrypted)) {
+                out.write(httpVersion.toByteArray())
+                out.write(" 500 Internal Server Error".toByteArray())
+                out.write(EOL)
+                out.write(EOL)
+                out.flush()
+                return false
+            }
+
             // Sending response
             val resp = DEFAULT_SUCCESSFUL_ADD_USER.toString()
             out.write(httpVersion.toByteArray())
@@ -211,7 +223,6 @@ class EspotiConnectHandler @Inject constructor(
             out.write(resp.toByteArray())
             out.flush()
 
-            spSessionManager.createAndSetupSession(username, decrypted)
             return true
         } catch (_: Exception) {
             out.write(httpVersion.toByteArray())
@@ -241,8 +252,8 @@ class EspotiConnectHandler @Inject constructor(
             DEFAULT_GET_INFO_FIELDS.addProperty("status", 101)
             DEFAULT_GET_INFO_FIELDS.addProperty("statusString", "OK")
             DEFAULT_GET_INFO_FIELDS.addProperty("spotifyError", 0)
-            DEFAULT_GET_INFO_FIELDS.addProperty("version", "2.7.1")
-            DEFAULT_GET_INFO_FIELDS.addProperty("libraryVersion", "?.?.?")
+            DEFAULT_GET_INFO_FIELDS.addProperty("version", "2.9.0")
+            DEFAULT_GET_INFO_FIELDS.addProperty("libraryVersion", Version.versionNumber())
             DEFAULT_GET_INFO_FIELDS.addProperty("accountReq", "PREMIUM")
             DEFAULT_GET_INFO_FIELDS.addProperty("brandDisplayName", "librespot-org")
             DEFAULT_GET_INFO_FIELDS.addProperty("modelDisplayName", "librespot-android")
@@ -250,9 +261,13 @@ class EspotiConnectHandler @Inject constructor(
             DEFAULT_GET_INFO_FIELDS.addProperty("availability", "")
             DEFAULT_GET_INFO_FIELDS.addProperty("productID", 0)
             DEFAULT_GET_INFO_FIELDS.addProperty("tokenType", "default")
+            DEFAULT_GET_INFO_FIELDS.addProperty("clientID", MercuryRequests.KEYMASTER_CLIENT_ID)
             DEFAULT_GET_INFO_FIELDS.addProperty("groupStatus", "NONE")
-            DEFAULT_GET_INFO_FIELDS.addProperty("resolverVersion", "0")
-            DEFAULT_GET_INFO_FIELDS.addProperty("scope", "streaming,client-authorization-universal")
+            DEFAULT_GET_INFO_FIELDS.addProperty("resolverVersion", "1")
+            DEFAULT_GET_INFO_FIELDS.addProperty("scope", "streaming")
+            DEFAULT_GET_INFO_FIELDS.add("supported_drm_media_formats", JsonArray())
+            DEFAULT_GET_INFO_FIELDS.addProperty("supported_capabilities", 1)
+            DEFAULT_GET_INFO_FIELDS.addProperty("activeUser", "")
 
             DEFAULT_SUCCESSFUL_ADD_USER.addProperty("status", 101)
             DEFAULT_SUCCESSFUL_ADD_USER.addProperty("spotifyError", 0)

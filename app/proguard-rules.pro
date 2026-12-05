@@ -45,23 +45,24 @@
 # moshix issues with serialized sealed classes
 -keep class bruhcollective.itaysonlab.jetispot.core.objs.** { *; }
 
-# genericjson gson fixes
--keep,allowobfuscation class * extends xyz.gianlu.librespot.json.JsonWrapper { *; }
+# protobuf (protobuf-javalite consumer rules + :lib-librespot-android consumer-rules.pro handle reachable messages)
+# DAC components unpacked dynamically via Class.forName in ProtoExt.dynamicUnpack()
+-keep class com.spotify.home.dac.component.** extends com.google.protobuf.GeneratedMessageLite {
+    public static *** parseFrom(com.google.protobuf.ByteString);
+}
+-keep class com.spotify.dac.api.components.** extends com.google.protobuf.GeneratedMessageLite {
+    public static *** parseFrom(com.google.protobuf.ByteString);
+}
+-keep class com.spotify.planoverview.** extends com.google.protobuf.GeneratedMessageLite {
+    public static *** parseFrom(com.google.protobuf.ByteString);
+}
+-keep class com.spotify.allplans.** extends com.google.protobuf.GeneratedMessageLite {
+    public static *** parseFrom(com.google.protobuf.ByteString);
+}
 
-# protobuf
--keep class com.spotify.** {*;}
--keep class spotify.** {*;}
--keep class bruhcollective.itaysonlab.swedentricks.** {*;}
--keep class bruhcollective.itaysonlab.jetispot.proto.** {*;}
--keep class com.google.protobuf.Any {*;}
--keep class * extends com.google.protobuf.AbstractMessage {*;}
-
-# librespot
--keep class xyz.gianlu.librespot.** { *; }
--keep class xyz.gianlu.librespot.audio.decoders.** {*;}
+# librespot app sinks (instantiated via Class.forName in AudioSink)
 -keep class bruhcollective.itaysonlab.jetispot.playback.sp.AndroidSinkOutput { *; }
 -keep class bruhcollective.itaysonlab.jetispot.playback.sp.SnapcastSinkOutput { *; }
--keep class bruhcollective.itaysonlab.jetispot.playback.sp.AndroidNativeDecoder { *; }
 
 # gson rules
 -keepattributes Signature
@@ -128,22 +129,6 @@
 -dontnote kotlinx.serialization.**
 
 #
--dontwarn javax.sound.sampled.AudioFormat$Encoding
--dontwarn javax.sound.sampled.AudioFormat
--dontwarn javax.sound.sampled.AudioSystem
--dontwarn javax.sound.sampled.Control$Type
--dontwarn javax.sound.sampled.Control
--dontwarn javax.sound.sampled.DataLine$Info
--dontwarn javax.sound.sampled.FloatControl$Type
--dontwarn javax.sound.sampled.FloatControl
--dontwarn javax.sound.sampled.Line$Info
--dontwarn javax.sound.sampled.Line
--dontwarn javax.sound.sampled.LineUnavailableException
--dontwarn javax.sound.sampled.Mixer$Info
--dontwarn javax.sound.sampled.Mixer
--dontwarn javax.sound.sampled.SourceDataLine
--dontwarn org.apache.logging.log4j.Level
--dontwarn org.apache.logging.log4j.core.config.Configurator
 -dontwarn org.bouncycastle.jsse.BCSSLParameters
 -dontwarn org.bouncycastle.jsse.BCSSLSocket
 -dontwarn org.bouncycastle.jsse.provider.BouncyCastleJsseProvider
