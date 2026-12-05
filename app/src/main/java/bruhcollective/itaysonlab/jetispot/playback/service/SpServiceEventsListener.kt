@@ -1,6 +1,7 @@
 package bruhcollective.itaysonlab.jetispot.playback.service
 
 import android.graphics.BitmapFactory
+import android.os.SystemClock
 import androidx.media2.common.MediaItem
 import androidx.media2.common.MediaMetadata
 import androidx.media2.common.SessionPlayer
@@ -36,6 +37,7 @@ class SpServiceEventsListener(
   }
 
   override fun onPlaybackEnded(p0: Player) {
+    player.state.pendingSeekPosition = SessionPlayer.UNKNOWN_TIME
     player.state.playbackState = SessionPlayer.PLAYER_STATE_IDLE
     player.runOnListeners { it.onPlaybackCompleted(player) }
   }
@@ -48,6 +50,9 @@ class SpServiceEventsListener(
 
   override fun onPlaybackResumed(p0: Player, trackTime: Long) {
     player.audioFocus.requestFocus()
+    if (player.state.pendingSeekPosition != SessionPlayer.UNKNOWN_TIME) {
+      player.state.pendingSeekAtMs = SystemClock.elapsedRealtime()
+    }
     player.state.playbackState = SessionPlayer.PLAYER_STATE_PLAYING
     player.runOnListeners { it.onPlayerStateChanged(player, player.state.playbackState) }
   }
@@ -57,12 +62,16 @@ class SpServiceEventsListener(
   }
 
   override fun onTrackSeeked(p0: Player, trackTime: Long) {
-    // player.runOnListeners { it.onSeekCompleted(player, trackTime) }
+    player.state.pendingSeekBaseline = p0.time().toLong()
+    player.state.pendingSeekAtMs = SystemClock.elapsedRealtime()
+    player.state.pendingSeekPosition = trackTime
+    player.runOnListeners { it.onSeekCompleted(player, trackTime) }
   }
 
   override fun onMetadataAvailable(p0: Player, p1: MetadataWrapper) {
     Log.d("SpService:OMA", p0.stateWrapper.state.toString())
 
+    player.state.pendingSeekPosition = SessionPlayer.UNKNOWN_TIME
     player.state.currentTrack = p1
 
     player.state.currentMediaItem = mediaItem(startTime = 0L, endTime = p1.duration().toLong()) {
