@@ -3,7 +3,9 @@ package bruhcollective.itaysonlab.jetispot.playback.service
 import android.annotation.SuppressLint
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.media.AudioAttributesCompat
+import kotlin.math.abs
 import androidx.media2.common.MediaItem
 import androidx.media2.common.MediaMetadata
 import androidx.media2.common.SessionPlayer
@@ -56,7 +58,20 @@ class SpPlayerWrapper(
   override fun seekTo(position: Long) = createListenableFuture { player.seek(position.toInt()) }
 
   override fun getPlayerState() = state.playbackState
-  override fun getCurrentPosition() = player.time().toLong()
+  override fun getCurrentPosition(): Long {
+    val pending = state.pendingSeekPosition
+    if (pending == UNKNOWN_TIME) return player.time().toLong()
+
+    if (state.playbackState != PLAYER_STATE_PLAYING) return pending
+
+    val actual = player.time().toLong()
+    val elapsed = SystemClock.elapsedRealtime() - state.pendingSeekAtMs
+    if (elapsed > 1500L || (elapsed > 100L && actual >= 0 && abs(actual - pending) < 5000L && abs(actual - state.pendingSeekBaseline) > 1500L)) {
+      state.pendingSeekPosition = UNKNOWN_TIME
+      return actual
+    }
+    return pending + elapsed
+  }
   override fun getDuration() = state.currentTrack?.duration()?.toLong() ?: UNKNOWN_TIME
 
   override fun getBufferedPosition() = UNKNOWN_TIME
@@ -125,6 +140,9 @@ class SpPlayerWrapper(
     var playbackState: Int = PLAYER_STATE_IDLE,
     var currentTrack: MetadataWrapper? = null,
     var currentMediaItem: MediaItem? = null,
-    var currentContextMetadata: MediaMetadata? = null
+    var currentContextMetadata: MediaMetadata? = null,
+    @Volatile var pendingSeekPosition: Long = UNKNOWN_TIME,
+    @Volatile var pendingSeekBaseline: Long = UNKNOWN_TIME,
+    @Volatile var pendingSeekAtMs: Long = 0L
   )
 }

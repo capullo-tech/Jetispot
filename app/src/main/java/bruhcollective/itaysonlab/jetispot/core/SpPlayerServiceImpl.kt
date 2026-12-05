@@ -128,20 +128,28 @@ class SpPlayerServiceImpl(
     }
   }
 
+  override fun onSeekCompleted(controller: MediaController, position: Long) {
+    updateProgress(position)
+  }
+
+  private fun updateProgress(p: Long) {
+    manager.playbackProgress.value = SpPlayerServiceManager.PlaybackProgress(
+      androidx.core.util.Pair(
+        if (manager.currentTrack.value.duration == 0L) 0f else (p.toFloat() / manager.currentTrack.value.duration.toFloat()),
+        p
+      )
+    )
+    manager.runExtra {
+      it.onTrackProgressChanged(p)
+    }
+  }
+
   private fun manageTimer(run: Boolean) {
     if (run) {
       if (timer.isCancelled) {
         timer = launch {
           progressFlow.collect { p ->
-            manager.playbackProgress.value = SpPlayerServiceManager.PlaybackProgress(
-              androidx.core.util.Pair(
-                if (manager.currentTrack.value.duration == 0L) 0f else (p.toFloat() / manager.currentTrack.value.duration.toFloat()),
-                p
-              )
-            )
-            manager.runExtra {
-              it.onTrackProgressChanged(p)
-            }
+            updateProgress(p)
           }
         }
       }
