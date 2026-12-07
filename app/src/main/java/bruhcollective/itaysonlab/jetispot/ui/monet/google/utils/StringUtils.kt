@@ -14,21 +14,15 @@
  * limitations under the License.
  */
 
-package bruhcollective.itaysonlab.jetispot.ui.monet.google.utils;
+package bruhcollective.itaysonlab.jetispot.ui.monet.google.utils
 
 /** Utility methods for string representations of colors. */
-final class StringUtils {
-  private StringUtils() {}
-
-  /**
-   * Hex string representing color, ex. #ff0000 for red.
-   *
-   * @param argb ARGB representation of a color.
-   */
-  public static String hexFromArgb(int argb) {
-    int red = ColorUtils.redFromArgb(argb);
-    int blue = ColorUtils.blueFromArgb(argb);
-    int green = ColorUtils.greenFromArgb(argb);
-    return String.format("#%02x%02x%02x", red, green, blue);
-  }
+internal object StringUtils {
+  /** Hex string representing color, ex. #ff0000 for red. */
+  fun hexFromArgb(argb: Int): String = String.format(
+    "#%02x%02x%02x",
+    ColorUtils.redFromArgb(argb),
+    ColorUtils.greenFromArgb(argb),
+    ColorUtils.blueFromArgb(argb),
+  )
 }
