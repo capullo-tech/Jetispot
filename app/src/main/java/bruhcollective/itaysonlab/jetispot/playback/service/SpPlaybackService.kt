@@ -30,6 +30,7 @@ class SpPlaybackService : MediaLibraryService(), CoroutineScope by CoroutineScop
 
   private lateinit var mediaLibrarySession: MediaLibrarySession
   private lateinit var playerWrapper: SpPlayerWrapper
+  private lateinit var notificationBuilder: PlaybackNotificationBuilder
 
   private val librarySessionCallback = SessionCallback()
 
@@ -40,6 +41,9 @@ class SpPlaybackService : MediaLibraryService(), CoroutineScope by CoroutineScop
       null
     }
   }
+
+  override fun onUpdateNotification(session: MediaSession): MediaNotification =
+    notificationBuilder.build(session)
 
   override fun onCreate() {
     super.onCreate()
@@ -64,19 +68,21 @@ class SpPlaybackService : MediaLibraryService(), CoroutineScope by CoroutineScop
       spPlayerManager.player().addEventsListener(SpServiceEventsListener(playerWrapper))
     }
 
+    val sessionActivity = PendingIntent.getActivity(
+      this,
+      100,
+      Intent(this, MainActivity::class.java).apply {
+        putExtra("openPlayer", true)
+      },
+      (PendingIntent.FLAG_IMMUTABLE) or PendingIntent.FLAG_UPDATE_CURRENT
+    )
+
+    notificationBuilder = PlaybackNotificationBuilder(this, sessionActivity)
+
     mediaLibrarySession =
-      MediaLibrarySession.Builder(this, playerWrapper, playerWrapper.playbackExecutor, librarySessionCallback).apply {
-        setSessionActivity(
-          PendingIntent.getActivity(
-            this@SpPlaybackService,
-            100,
-            Intent(this@SpPlaybackService, MainActivity::class.java).apply {
-              putExtra("openPlayer", true)
-            },
-            (PendingIntent.FLAG_IMMUTABLE) or PendingIntent.FLAG_UPDATE_CURRENT
-          )
-        )
-      }.build()
+      MediaLibrarySession.Builder(this, playerWrapper, playerWrapper.playbackExecutor, librarySessionCallback)
+        .setSessionActivity(sessionActivity)
+        .build()
   }
 
   inner class SessionCallback : MediaLibrarySession.MediaLibrarySessionCallback() {

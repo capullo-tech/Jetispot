@@ -36,16 +36,20 @@ class SpServiceEventsListener(
     // no ID yet
   }
 
+  // librespot fires this whenever a track stops being the current one (skip, auto-advance,
+  // context end), not only when playback stops. Only treat it as "stopped" if it really is,
+  // otherwise every track change flips the session to IDLE for a moment.
   override fun onPlaybackEnded(p0: Player) {
     player.state.pendingSeekPosition = SessionPlayer.UNKNOWN_TIME
-    player.state.playbackState = SessionPlayer.PLAYER_STATE_IDLE
+    if (p0.stateWrapper.state.isPlaying) return
+
+    setPlaybackState(SessionPlayer.PLAYER_STATE_IDLE)
     player.runOnListeners { it.onPlaybackCompleted(player) }
   }
 
   override fun onPlaybackPaused(p0: Player, trackTime: Long) {
     player.audioFocus.abandonFocus()
-    player.state.playbackState = SessionPlayer.PLAYER_STATE_PAUSED
-    player.runOnListeners { it.onPlayerStateChanged(player, player.state.playbackState) }
+    setPlaybackState(SessionPlayer.PLAYER_STATE_PAUSED)
   }
 
   override fun onPlaybackResumed(p0: Player, trackTime: Long) {
@@ -53,8 +57,18 @@ class SpServiceEventsListener(
     if (player.state.pendingSeekPosition != SessionPlayer.UNKNOWN_TIME) {
       player.state.pendingSeekAtMs = SystemClock.elapsedRealtime()
     }
-    player.state.playbackState = SessionPlayer.PLAYER_STATE_PLAYING
-    player.runOnListeners { it.onPlayerStateChanged(player, player.state.playbackState) }
+    setPlaybackState(SessionPlayer.PLAYER_STATE_PLAYING)
+  }
+
+  /**
+   * Dispatches only real transitions. librespot re-fires "resumed" on every skip while already
+   * playing; forwarding that makes media2 call startForeground() with a notification that still
+   * carries the previous track, which can land after the newer notify() and leave it stale.
+   */
+  private fun setPlaybackState(newState: Int) {
+    if (player.state.playbackState == newState) return
+    player.state.playbackState = newState
+    player.runOnListeners { it.onPlayerStateChanged(player, newState) }
   }
 
   override fun onPlaybackFailed(p0: Player, p1: Exception) {
@@ -129,6 +143,15 @@ class SpServiceEventsListener(
   }
 
   override fun onFinishedLoading(p0: Player) {
-    player.state.playbackState = SessionPlayer.PLAYER_STATE_PLAYING
+    // playbackResumed/playbackPaused already fired before loading finished; this only corrects
+    // the state if it drifted (e.g. the listener was registered after playback had started).
+    val playerState = p0.stateWrapper.state
+    val newState = when {
+      playerState.isPlaying && !playerState.isPaused -> SessionPlayer.PLAYER_STATE_PLAYING
+      playerState.isPlaying -> SessionPlayer.PLAYER_STATE_PAUSED
+      else -> return
+    }
+
+    setPlaybackState(newState)
   }
 }

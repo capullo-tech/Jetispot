@@ -141,4 +141,5 @@
     <string name="update_available_title">Actualización disponible</string>
     <string name="update">Actualizar</string>
     <string name="choose_artist">Escoge un artista</string>
+    <string name="notification_channel_playback">Reproducción</string>
 </resources>
