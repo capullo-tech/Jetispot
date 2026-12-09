@@ -73,6 +73,7 @@ class SpPlayerManager @Inject constructor(
         //setVolumeSteps(100)
         //setInitialVolume(100)
       }.build(), sessionManager.session)
+      snapcastManager.attachPlayer(_player!!)
     }
   }
 
