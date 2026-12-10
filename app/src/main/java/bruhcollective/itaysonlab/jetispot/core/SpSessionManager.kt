@@ -70,6 +70,7 @@ class SpSessionManager @Inject constructor(
         .setDoCacheCleanUp(true)
         .setCacheDir(File(appContext.cacheDir, SP_CACHE_DIR ))
         .setStoredCredentialsFile(File(appContext.filesDir, SP_CREDENTIALS_FILE ))
+        .setConnectionTimeout(15)
         .build()
 
     fun createAndSetupSession(username: String, decryptedBlob: ByteArray): Boolean {

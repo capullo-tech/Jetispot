@@ -65,6 +65,16 @@ class MainActivity : ComponentActivity() {
     }
      */
 
+    override fun onStart() {
+        super.onStart()
+        playerServiceManager.setProgressPollingActive(true)
+    }
+
+    override fun onStop() {
+        playerServiceManager.setProgressPollingActive(false)
+        super.onStop()
+    }
+
     override fun onDestroy() {
         provider = null
         super.onDestroy()

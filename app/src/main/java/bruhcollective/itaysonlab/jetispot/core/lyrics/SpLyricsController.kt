@@ -54,18 +54,22 @@ class SpLyricsController @Inject constructor(
 
     @Suppress("LiftReturnOrAssignment")
     fun setProgress(pos: Long){
-        val lyricIndex = currentLyricsLines.indexOfLast { it.startTimeMs < pos }
-        currentSongLineIndex = lyricIndex
-
         if (currentLyricsState == LyricsState.Unavailable) {
+            currentSongLineIndex = -1
             currentSongLine = "N/A"
-        } else {
-            if (lyricIndex == -1) {
-                currentSongLine = "\uD83C\uDFB5"
-            } else {
-                currentSongLine = currentLyricsLines[lyricIndex].words
-            }
+            return
         }
+
+        val lines = currentLyricsLines
+        if (lines.isEmpty()) {
+            currentSongLineIndex = -1
+            currentSongLine = "\uD83C\uDFB5"
+            return
+        }
+
+        val lyricIndex = lines.indexOfLast { it.startTimeMs < pos }
+        currentSongLineIndex = lyricIndex
+        currentSongLine = if (lyricIndex == -1) "\uD83C\uDFB5" else lines[lyricIndex].words
     }
 
     enum class LyricsState {
