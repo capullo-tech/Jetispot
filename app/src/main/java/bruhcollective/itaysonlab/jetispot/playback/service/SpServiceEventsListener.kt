@@ -107,8 +107,8 @@ class SpServiceEventsListener(
     player.runOnListeners { it.onCurrentMediaItemChanged(player, player.state.currentMediaItem) }
   }
 
-  override fun onPlaybackHaltStateChanged(p0: Player, p1: Boolean, p2: Long) {
-
+  override fun onPlaybackHaltStateChanged(p0: Player, halted: Boolean, trackTime: Long) {
+    player.setBufferingState(if (halted) SessionPlayer.BUFFERING_STATE_BUFFERING_AND_STARVED else SessionPlayer.BUFFERING_STATE_COMPLETE)
   }
 
   override fun onInactiveSession(p0: Player, p1: Boolean) {
@@ -124,7 +124,10 @@ class SpServiceEventsListener(
   }
 
   override fun onStartedLoading(p0: Player) {
-
+    // Events are dispatched asynchronously: skip if loading already finished by the time this runs
+    if (p0.currentMetadata() == null) {
+      player.setBufferingState(SessionPlayer.BUFFERING_STATE_BUFFERING_AND_STARVED)
+    }
   }
 
   override fun onQueueChanged(
@@ -143,6 +146,8 @@ class SpServiceEventsListener(
   }
 
   override fun onFinishedLoading(p0: Player) {
+    player.setBufferingState(SessionPlayer.BUFFERING_STATE_COMPLETE)
+
     // playbackResumed/playbackPaused already fired before loading finished; this only corrects
     // the state if it drifted (e.g. the listener was registered after playback had started).
     val playerState = p0.stateWrapper.state

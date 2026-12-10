@@ -132,10 +132,13 @@ class SpPlayerServiceImpl(
     updateProgress(position)
   }
 
-  private fun updateProgress(p: Long) {
+  private fun updateProgress(position: Long) {
+    val duration = manager.currentTrack.value.duration
+    // MediaController extrapolates position from the last report without an upper bound
+    val p = if (duration > 0L) position.coerceIn(0L, duration) else position.coerceAtLeast(0L)
     manager.playbackProgress.value = SpPlayerServiceManager.PlaybackProgress(
       androidx.core.util.Pair(
-        if (manager.currentTrack.value.duration == 0L) 0f else (p.toFloat() / manager.currentTrack.value.duration.toFloat()),
+        if (duration == 0L) 0f else (p.toFloat() / duration.toFloat()),
         p
       )
     )

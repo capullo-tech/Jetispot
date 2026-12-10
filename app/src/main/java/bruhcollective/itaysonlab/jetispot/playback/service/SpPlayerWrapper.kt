@@ -60,7 +60,8 @@ class SpPlayerWrapper(
   override fun getPlayerState() = state.playbackState
   override fun getCurrentPosition(): Long {
     val pending = state.pendingSeekPosition
-    if (pending == UNKNOWN_TIME) return player.time().toLong()
+    // player.time() is -1 while the current entry has no decoder yet (still loading)
+    if (pending == UNKNOWN_TIME) return player.time().toLong().coerceAtLeast(0L)
 
     if (state.playbackState != PLAYER_STATE_PLAYING) return pending
 
@@ -75,7 +76,17 @@ class SpPlayerWrapper(
   override fun getDuration() = state.currentTrack?.duration()?.toLong() ?: UNKNOWN_TIME
 
   override fun getBufferedPosition() = UNKNOWN_TIME
-  override fun getBufferingState() = BUFFERING_STATE_UNKNOWN
+  override fun getBufferingState() = state.bufferingState
+
+  /**
+   * Starved tells MediaController to stop extrapolating the position from the last report, which it otherwise does
+   * for as long as the state is PLAYING (e.g. while the next track waits on a reconnecting session).
+   */
+  fun setBufferingState(bufferingState: Int) {
+    if (state.bufferingState == bufferingState) return
+    state.bufferingState = bufferingState
+    runOnListeners { it.onBufferingStateChanged(this, state.currentMediaItem, bufferingState) }
+  }
   override fun getPlaybackSpeed() = 1f
 
   override fun setPlaylist(
@@ -143,6 +154,7 @@ class SpPlayerWrapper(
     var currentContextMetadata: MediaMetadata? = null,
     @Volatile var pendingSeekPosition: Long = UNKNOWN_TIME,
     @Volatile var pendingSeekBaseline: Long = UNKNOWN_TIME,
-    @Volatile var pendingSeekAtMs: Long = 0L
+    @Volatile var pendingSeekAtMs: Long = 0L,
+    @Volatile var bufferingState: Int = BUFFERING_STATE_UNKNOWN
   )
 }
