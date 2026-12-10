@@ -5,8 +5,10 @@ import androidx.core.content.edit
 import bruhcollective.itaysonlab.jetispot.core.util.SpUtils
 import com.spotify.connectstate.Connect
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
 import xyz.gianlu.librespot.common.Utils
 import xyz.gianlu.librespot.core.Session
 import java.io.File
@@ -68,6 +70,7 @@ class SpSessionManager @Inject constructor(
         .setDoCacheCleanUp(true)
         .setCacheDir(File(appContext.cacheDir, SP_CACHE_DIR ))
         .setStoredCredentialsFile(File(appContext.filesDir, SP_CREDENTIALS_FILE ))
+        .setConnectionTimeout(15)
         .build()
 
     fun createAndSetupSession(username: String, decryptedBlob: ByteArray): Boolean {
@@ -83,7 +86,8 @@ class SpSessionManager @Inject constructor(
             false
         }
     }
-    fun isSignedIn() = _session?.isValid == true
+    // Session.isValid() blocks on the auth lock while the session is reconnecting, so never call it on the main thread.
+    suspend fun isSignedIn() = withContext(Dispatchers.IO) { _session?.isValid == true }
     fun setSession(s: Session) {
         _session = s
         _sessionState.value = SessionState.Created

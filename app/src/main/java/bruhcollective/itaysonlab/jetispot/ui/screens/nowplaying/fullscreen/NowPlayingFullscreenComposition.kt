@@ -115,6 +115,7 @@ fun NowPlayingFullscreenComposition(
                 setQueueOpened = setQueueOpened,
                 lyricsOpened = lyricsOpened,
                 setLyricsOpened = setLyricsOpened,
+                isVisible = bsOffset > 0f,
                 modifier = Modifier
                     .disableTouch(disabled = queueOpened)
                     .alpha(1f - anySuperProgress)

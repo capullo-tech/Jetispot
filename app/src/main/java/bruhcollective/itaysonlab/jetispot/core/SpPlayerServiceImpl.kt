@@ -27,17 +27,31 @@ class SpPlayerServiceImpl(
   private var svcInit: (MediaController.() -> Unit)? = null
   private var timer: Job = Job().apply { cancel() }
   private var queueMetaTask: Job? = null
+  private var uiActive: Boolean = false
+  private var lastReportedPositionMs: Long = -1L
+  private var lastReportedDurationMs: Long = -1L
 
   private val progressFlow = flow {
     while (true) {
-      if (manager.playbackState.value == SpPlayerServiceManager.PlaybackState.Playing) {
+      if (uiActive && manager.playbackState.value == SpPlayerServiceManager.PlaybackState.Playing) {
         emit(mediaController?.currentPosition ?: 0L)
       }
-      //Delay Ms
-      delay(50)
+      delay(PROGRESS_POLL_INTERVAL_MS)
     }
   }.catch {
     emit(0L)
+  }
+
+  fun setUiActive(active: Boolean) {
+    if (uiActive == active) return
+    uiActive = active
+    if (active) {
+      val mc = mediaController
+      if (mc != null && mc.isConnected && manager.playbackState.value != SpPlayerServiceManager.PlaybackState.Idle) {
+        updateProgress(mc.currentPosition)
+      }
+    }
+    manageTimer()
   }
 
   override fun onConnected(controller: MediaController, allowedCommands: SessionCommandGroup) {
@@ -45,11 +59,18 @@ class SpPlayerServiceImpl(
       controller.it()
       svcInit = null
     }
+    if (uiActive && manager.playbackState.value != SpPlayerServiceManager.PlaybackState.Idle) {
+      updateProgress(controller.currentPosition, force = true)
+    }
+    manageTimer()
   }
 
   override fun onDisconnected(controller: MediaController) {
     mediaController = null
+    lastReportedPositionMs = -1L
+    lastReportedDurationMs = -1L
     manager.reset()
+    manageTimer()
   }
 
   fun awaitService(init: (MediaController.() -> Unit)? = null): MediaController {
@@ -88,6 +109,9 @@ class SpPlayerServiceImpl(
     manager.currentTrack.value = MediaItemWrapper(item)
     manager.currentQueuePosition.value = controller.currentMediaItemIndex
     manager.runExtra { it.onTrackIndexChanged(manager.currentQueuePosition.value) }
+    if (uiActive) {
+      updateProgress(controller.currentPosition, force = true)
+    }
   }
 
   override fun onPlayerStateChanged(controller: MediaController, state: Int) {
@@ -97,7 +121,10 @@ class SpPlayerServiceImpl(
       else -> SpPlayerServiceManager.PlaybackState.Idle
     }
 
-    manageTimer(manager.playbackState.value == SpPlayerServiceManager.PlaybackState.Playing)
+    if (uiActive && manager.playbackState.value != SpPlayerServiceManager.PlaybackState.Idle) {
+      updateProgress(controller.currentPosition)
+    }
+    manageTimer()
   }
 
   override fun onPlaylistMetadataChanged(controller: MediaController, metadata: MediaMetadata?) {
@@ -129,13 +156,19 @@ class SpPlayerServiceImpl(
   }
 
   override fun onSeekCompleted(controller: MediaController, position: Long) {
-    updateProgress(position)
+    updateProgress(position, force = true)
   }
 
-  private fun updateProgress(p: Long) {
+  private fun updateProgress(position: Long, force: Boolean = false) {
+    val duration = manager.currentTrack.value.duration
+    // MediaController extrapolates position from the last report without an upper bound
+    val p = if (duration > 0L) position.coerceIn(0L, duration) else position.coerceAtLeast(0L)
+    if (!force && p == lastReportedPositionMs && duration == lastReportedDurationMs) return
+    lastReportedPositionMs = p
+    lastReportedDurationMs = duration
     manager.playbackProgress.value = SpPlayerServiceManager.PlaybackProgress(
       androidx.core.util.Pair(
-        if (manager.currentTrack.value.duration == 0L) 0f else (p.toFloat() / manager.currentTrack.value.duration.toFloat()),
+        if (duration == 0L) 0f else (p.toFloat() / duration.toFloat()),
         p
       )
     )
@@ -144,9 +177,10 @@ class SpPlayerServiceImpl(
     }
   }
 
-  private fun manageTimer(run: Boolean) {
-    if (run) {
-      if (timer.isCancelled) {
+  private fun manageTimer() {
+    val shouldRun = uiActive && manager.playbackState.value == SpPlayerServiceManager.PlaybackState.Playing
+    if (shouldRun) {
+      if (!timer.isActive) {
         timer = launch {
           progressFlow.collect { p ->
             updateProgress(p)
@@ -156,5 +190,9 @@ class SpPlayerServiceImpl(
     } else {
       timer.cancel()
     }
+  }
+
+  companion object {
+    private const val PROGRESS_POLL_INTERVAL_MS = 500L
   }
 }

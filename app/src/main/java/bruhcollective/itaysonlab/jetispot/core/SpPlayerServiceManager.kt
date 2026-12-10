@@ -80,6 +80,7 @@ class SpPlayerServiceManager @Inject constructor(
   fun skipNext() = impl.awaitService { this.skipToNextPlaylistItem() }
   fun skipPrevious() = impl.awaitService { this.skipToPreviousPlaylistItem() }
   fun seekTo(ms: Long) = impl.awaitService { this.seekTo(ms) }
+  fun setProgressPollingActive(active: Boolean) = impl.setUiActive(active)
 
   enum class PlaybackState {
     Idle, Playing, Paused

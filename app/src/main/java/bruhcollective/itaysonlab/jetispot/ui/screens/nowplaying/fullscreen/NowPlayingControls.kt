@@ -42,6 +42,7 @@ fun NowPlayingControls(
     setLyricsOpened: (Boolean) -> Unit,
     bottomSheetState: BottomSheetState,
     viewModel: NowPlayingViewModel,
+    isVisible: Boolean,
     modifier: Modifier
 ) {
     Column(modifier, verticalArrangement = Arrangement.Bottom) {
@@ -51,7 +52,7 @@ fun NowPlayingControls(
         Spacer(Modifier.height(16.dp))
         ControlsMainButtons(viewModel, queueOpened, setQueueOpened)
         Spacer(Modifier.height(12.dp))
-        ControlsSeekbar(viewModel)
+        ControlsSeekbar(viewModel, isVisible)
         Spacer(Modifier.height(12.dp))
         NowPlayingLyricsContainer(viewModel, lyricsOpened, setLyricsOpened)
     }
@@ -122,25 +123,31 @@ private fun ControlsHeader(
 @Composable
 private fun ControlsSeekbar(
     viewModel: NowPlayingViewModel,
+    isVisible: Boolean,
 ) {
     var isSeekbarDragging by remember { mutableStateOf(false) }
     var seekbarDraggingProgress by remember { mutableStateOf(0f) }
 
-    val elapsedTime = remember(viewModel.currentPosition.value, isSeekbarDragging, seekbarDraggingProgress) {
-        val ms = if (isSeekbarDragging) {
-            (seekbarDraggingProgress * viewModel.currentTrack.value.duration).toLong()
-        } else {
-            viewModel.currentPosition.value.progressMilliseconds
-        } / 1000L
+    val durationMs = viewModel.currentTrack.value.duration
+    val progress = if (isVisible) viewModel.currentPosition.value else null
+    val progressRange = progress?.progressRange ?: 0f
+    val progressMs = progress?.progressMilliseconds ?: 0L
 
-        DateUtils.formatElapsedTime(ms)
+    val elapsedSeconds = if (isSeekbarDragging) {
+        (seekbarDraggingProgress * durationMs).toLong() / 1000L
+    } else {
+        progressMs / 1000L
     }
 
-    val totalTime = remember(viewModel.currentPosition.value) {
-        DateUtils.formatElapsedTime(viewModel.currentTrack.value.duration / 1000L)
+    val elapsedTime = remember(elapsedSeconds) {
+        DateUtils.formatElapsedTime(elapsedSeconds)
     }
 
-    Slider(value = if (isSeekbarDragging) seekbarDraggingProgress else viewModel.currentPosition.value.progressRange, colors = SliderDefaults.colors(
+    val totalTime = remember(durationMs) {
+        DateUtils.formatElapsedTime(durationMs / 1000L)
+    }
+
+    Slider(value = if (isSeekbarDragging) seekbarDraggingProgress else progressRange, colors = SliderDefaults.colors(
         thumbColor = oppositeColorOfSystem(alpha = 1f),
         activeTrackColor = oppositeColorOfSystem(alpha = 0.7f),
         inactiveTrackColor = oppositeColorOfSystem(alpha = 0.35f)
@@ -149,7 +156,7 @@ private fun ControlsSeekbar(
         seekbarDraggingProgress = it
     }, onValueChangeFinished = {
         isSeekbarDragging = false
-        viewModel.seekTo((seekbarDraggingProgress * viewModel.currentTrack.value.duration).toLong())
+        viewModel.seekTo((seekbarDraggingProgress * durationMs).toLong())
     }, modifier = Modifier.padding(horizontal = 8.dp))
 
     Row(

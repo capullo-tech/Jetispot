@@ -4,7 +4,6 @@ import bruhcollective.itaysonlab.jetispot.BuildConfig
 import bruhcollective.itaysonlab.jetispot.core.SpSessionManager
 import bruhcollective.itaysonlab.jetispot.core.api.*
 import bruhcollective.itaysonlab.jetispot.core.di.ext.interceptRequest
-import bruhcollective.itaysonlab.jetispot.core.util.Log
 import bruhcollective.itaysonlab.jetispot.core.util.SpUtils
 import bruhcollective.itaysonlab.jetispot.core.util.create
 import com.squareup.moshi.Moshi
@@ -33,13 +32,7 @@ object ApiModule {
     interceptRequest { orig ->
       // 1. Authorization (& client token)
       header("Authorization", "Bearer ${sessionManager.session.tokens().get()}")
-      if(BuildConfig.DEBUG){
-        Log.d("Authorization Bearer token", "Bearer ${sessionManager.session.tokens().get()}")
-      }
       header("client-token", tokenHandler.requestToken())
-      if(BuildConfig.DEBUG){
-        Log.d("Authorization Client Token", tokenHandler.requestToken())
-      }
 
       // 2. Default headers
       header("User-Agent", "Spotify/${SpUtils.SPOTIFY_APP_VERSION} Android/32 (Pixel 4a (5G))")
@@ -62,6 +55,8 @@ object ApiModule {
     }
     if (BuildConfig.DEBUG) {
       addInterceptor(HttpLoggingInterceptor().apply {
+        redactHeader("Authorization")
+        redactHeader("client-token")
         setLevel(HttpLoggingInterceptor.Level.BODY)
       })
     }

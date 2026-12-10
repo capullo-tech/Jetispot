@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,8 +47,11 @@ fun NowPlayingMiniplayer(
         Surface(tonalElevation = 8.dp, modifier = modifier) {
             Box(Modifier.fillMaxSize()) {
                 LinearProgressIndicator(
-                    progress = viewModel.currentPosition.value.progressRange,
+                    progress = { viewModel.currentPosition.value.progressRange },
                     color = MaterialTheme.colorScheme.primary,
+                    gapSize = 0.dp,
+                    strokeCap = StrokeCap.Butt,
+                    drawStopIndicator = {},
                     modifier = Modifier
                         .height(2.dp)
                         .fillMaxWidth()
