@@ -113,6 +113,11 @@ class HubScreenViewModel @Inject constructor(
   var needContentPadding: Boolean = false
 
   suspend fun load(chg: (String) -> Unit, loader: suspend SpInternalApi.() -> HubResponse) {
+    val existing = _state.value as? State.Loaded
+    if (existing != null) {
+      chg(existing.data.title ?: "")
+      return
+    }
     _state.value = try {
       State.Loaded(spInternalApi.loader().also { chg(it.title ?: "") })
     } catch (e: Exception) {

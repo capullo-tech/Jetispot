@@ -17,15 +17,18 @@ import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.rememberBottomSheetScaffoldState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.navigation.NavController
-import androidx.navigation.NavDestination.Companion.hierarchy
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
 import bruhcollective.itaysonlab.jetispot.core.SpAuthManager
 import bruhcollective.itaysonlab.jetispot.core.SpPlayerServiceManager
 import bruhcollective.itaysonlab.jetispot.core.SpSessionManager
@@ -41,7 +44,6 @@ import com.google.accompanist.navigation.material.ModalBottomSheetLayout
 import com.google.accompanist.navigation.material.rememberBottomSheetNavigator
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
-import soup.compose.material.motion.navigation.rememberMaterialMotionNavController
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -97,10 +99,28 @@ class MainActivity : ComponentActivity() {
                 val bsState = rememberBottomSheetScaffoldState()
 
                 val bottomSheetNavigator = rememberBottomSheetNavigator()
-                val navController = rememberMaterialMotionNavController(bottomSheetNavigator)
-                val navBackStackEntry by navController.currentBackStackEntryAsState()
-                val lambdaNavController = NavigationController { navController }
-                val currentDestination = navBackStackEntry?.destination
+                val navController = rememberNavController(bottomSheetNavigator)
+                val lambdaNavController = remember(navController) {
+                    NavigationController { navController }
+                }
+                val selectedTabState = rememberSaveable { mutableStateOf(Screen.Feed) }
+                val onSelectTab: (Screen) -> Unit = remember(navController, selectedTabState) {
+                    { screen ->
+                        selectedTabState.value = screen
+                        if (navController.currentDestination?.route != Screen.Feed.route) {
+                            val popped = navController.popBackStack(
+                                Screen.Feed.route,
+                                inclusive = false
+                            )
+                            if (!popped) {
+                                navController.navigate(Screen.Feed.route) {
+                                    popUpTo(Screen.NavGraph.route)
+                                    launchSingleTop = true
+                                }
+                            }
+                        }
+                    }
+                }
 
                 val navBarHeightDp =
                     WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -166,45 +186,13 @@ class MainActivity : ComponentActivity() {
                     ModalBottomSheetLayout(bottomSheetNavigator = bottomSheetNavigator) {
                         Scaffold(
                             bottomBar = {
-                                if (Screen.hideNavigationBar.any { it == currentDestination?.route }) return@Scaffold
-                                NavigationBar(
-                                    modifier = Modifier
-                                        .offset {
-                                            IntOffset(
-                                                0,
-                                                ((80.dp + navBarHeightDp).toPx() * bsOffset()).toInt()
-                                            )
-                                        }
-                                        .background(
-                                            MaterialTheme.colorScheme.compositeSurfaceElevation(
-                                                3.dp
-                                            )
-                                        )
-                                ) {
-                                    Screen.showInBottomNavigation.forEach { (screen, icon) ->
-                                        NavigationBarItem(
-                                            icon = {
-                                                Icon(
-                                                    icon,
-                                                    contentDescription = stringResource(screen.title)
-                                                )
-                                            },
-                                            label = { Text(stringResource(screen.title)) },
-                                            alwaysShowLabel = false,
-                                            selected = currentDestination?.hierarchy?.any { it.route == screen.route } == true,
-                                            onClick = {
-                                                navController.navigate(screen.route) {
-                                                    popUpTo(Screen.NavGraph.route) {
-                                                        saveState = true
-                                                    }
-
-                                                    launchSingleTop = true
-                                                    restoreState = true
-                                                }
-                                            }
-                                        )
-                                    }
-                                }
+                                MainBottomNavigationBar(
+                                    navController = navController,
+                                    selectedTabState = selectedTabState,
+                                    onSelectTab = onSelectTab,
+                                    navBarHeightDp = navBarHeightDp,
+                                    bsOffset = bsOffset
+                                )
                             }
                         ) { _ ->
                             BottomSheetScaffold(
@@ -228,6 +216,8 @@ class MainActivity : ComponentActivity() {
                                     navController = navController,
                                     sessionManager = sessionManager,
                                     authManager = authManager,
+                                    selectedTabState = selectedTabState,
+                                    onSelectTab = onSelectTab,
                                     modifier = Modifier
                                         .padding(innerScaffoldPadding)
                                         .padding(bottom = if (bsVisible) 0.dp else 80.dp + navBarHeightDp)
@@ -237,6 +227,50 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun MainBottomNavigationBar(
+    navController: NavHostController,
+    selectedTabState: State<Screen>,
+    onSelectTab: (Screen) -> Unit,
+    navBarHeightDp: Dp,
+    bsOffset: () -> Float,
+) {
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = navBackStackEntry?.destination?.route
+    if (currentRoute == null || currentRoute in Screen.hideNavigationBar) return
+    val selectedTab = selectedTabState.value
+
+    NavigationBar(
+        modifier = Modifier
+            .offset {
+                IntOffset(
+                    0,
+                    ((80.dp + navBarHeightDp).toPx() * bsOffset()).toInt()
+                )
+            }
+            .background(
+                MaterialTheme.colorScheme.compositeSurfaceElevation(
+                    3.dp
+                )
+            )
+    ) {
+        Screen.showInBottomNavigation.forEach { (screen, icon) ->
+            NavigationBarItem(
+                icon = {
+                    Icon(
+                        icon,
+                        contentDescription = stringResource(screen.title)
+                    )
+                },
+                label = { Text(stringResource(screen.title)) },
+                alwaysShowLabel = false,
+                selected = currentRoute == Screen.Feed.route && selectedTab == screen,
+                onClick = { onSelectTab(screen) }
+            )
         }
     }
 }

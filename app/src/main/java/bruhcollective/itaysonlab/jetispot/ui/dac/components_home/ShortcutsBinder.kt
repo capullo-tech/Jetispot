@@ -12,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -37,11 +38,15 @@ fun ShortcutsBinder(
 ) {
     val localDacDelegate = LocalDacDelegate.current
 
-    item.shortcutsList.map { it.dynamicUnpack() }.chunked(2).forEachIndexed { idx, pairs ->
+    val chunkedShortcuts = remember(item) {
+        item.shortcutsList.map { it.dynamicUnpack() }.chunked(2)
+    }
+
+    chunkedShortcuts.forEachIndexed { idx, pairs ->
         Row(
             Modifier
                 .padding(horizontal = 16.dp)
-                .padding(bottom = if (idx != item.shortcutsList.lastIndex / 2) 8.dp else 0.dp)
+                .padding(bottom = if (idx != chunkedShortcuts.lastIndex) 8.dp else 0.dp)
         ) {
             pairs.forEachIndexed { xIdx, xItem ->
                 Box(
@@ -56,7 +61,7 @@ fun ShortcutsBinder(
                             xItem.title
                         )
                         is PlaylistCardShortcutComponent -> {
-                            LaunchedEffect(Unit) {
+                            LaunchedEffect(xItem.navigateUri, xItem.imageUri) {
                                 withContext(Dispatchers.IO) {
                                     localDacDelegate.updateRootlistImage(xItem.navigateUri, xItem.imageUri, overwrite = false)
                                 }

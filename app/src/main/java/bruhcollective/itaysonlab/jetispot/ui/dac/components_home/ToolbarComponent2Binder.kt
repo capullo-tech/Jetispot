@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -35,11 +36,12 @@ import com.spotify.home.dac.component.v2.proto.ToolbarComponentV2
 fun ToolbarComponent2Binder(
   item: ToolbarComponentV2
 ) {
+  val unpackedItems = remember(item) { item.itemsList.map { it.dynamicUnpack() } }
   TopAppBar(title = {
     Text(item.dayPartMessage, fontWeight = FontWeight.SemiBold)
   }, actions = {
-    item.itemsList.forEach {
-      when (val protoItem = it.dynamicUnpack()) {
+    unpackedItems.forEach { protoItem ->
+      when (protoItem) {
         is ToolbarItemFeedComponent -> ToolbarItem(Icons.Rounded.Notifications, protoItem.navigateUri, protoItem.title)
         is ToolbarItemListeningHistoryComponent -> ToolbarItem(Icons.Rounded.History, protoItem.navigateUri, protoItem.title)
         is ToolbarItemSettingsComponent -> ToolbarItem(Icons.Rounded.Settings, protoItem.navigateUri, protoItem.title)

@@ -9,7 +9,8 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -35,13 +36,18 @@ fun ApplicationTheme(
 
   // window?.let { WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = darkTheme }
 
-  SideEffect {
+  LaunchedEffect(sysUiController, darkTheme) {
     sysUiController.setSystemBarsColor(color = Color.Transparent, darkIcons = !darkTheme)
+  }
+
+  val baseShapes = MaterialTheme.shapes
+  val shapes = remember(baseShapes) {
+    baseShapes.copy(extraSmall = RoundedCornerShape(8.dp))
   }
 
   MaterialTheme(
     colorScheme = provideColorScheme(darkTheme),
-    shapes = MaterialTheme.shapes.copy(extraSmall = RoundedCornerShape(8.dp)),
+    shapes = shapes,
     content = content
   )
 }

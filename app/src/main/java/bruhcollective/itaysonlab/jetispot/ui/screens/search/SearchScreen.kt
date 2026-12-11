@@ -1,16 +1,14 @@
 package bruhcollective.itaysonlab.jetispot.ui.screens.search
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -26,9 +24,15 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusTarget
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
@@ -47,28 +51,19 @@ import bruhcollective.itaysonlab.jetispot.ui.shared.PagingInfoPage
 import bruhcollective.itaysonlab.jetispot.ui.shared.PagingLoadingPage
 import kotlinx.coroutines.launch
 
-@OptIn(
-    ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class
-)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SearchScreen(
     viewModel: SearchViewModel = hiltViewModel()
 ) {
-    val virtualPagerState = rememberPagerState(
-        initialPage = 0,
-        initialPageOffsetFraction = 0f
-    ) {
-        2
-    }
+    var showingResults by rememberSaveable { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     val navController = LocalNavigationController.current
 
     val clearFunc: () -> Unit = {
-        viewModel.launch {
-            focusManager.clearFocus()
-            virtualPagerState.scrollToPage(0)
-            viewModel.clear()
-        }
+        focusManager.clearFocus()
+        showingResults = false
+        viewModel.clear()
     }
 
     Scaffold(
@@ -108,9 +103,9 @@ fun SearchScreen(
                         imeAction = ImeAction.Search
                     ),
                     keyboardActions = KeyboardActions(onSearch = {
+                        focusManager.clearFocus()
+                        showingResults = true
                         viewModel.launch {
-                            focusManager.clearFocus()
-                            virtualPagerState.scrollToPage(1)
                             viewModel.initiateSearch()
                         }
                     })
@@ -118,21 +113,30 @@ fun SearchScreen(
             }
         }, contentWindowInsets = EmptyWindowInsets
     ) { padding ->
-        HorizontalPager(
+        Layout(
             modifier = Modifier
                 .padding(padding)
                 .fillMaxSize(),
-            state = virtualPagerState,
-            userScrollEnabled = false
-        ) { index ->
-            when(index) {
-                0 -> HubScreen(loader = SpInternalApi::getBrowseView)
-                1 -> SearchBinder(viewModel.searchResponse, onClick = { type, uri ->
-                    when (type) {
-                        SearchEntity.EntityCase.TRACK -> viewModel.dispatchPlay(uri)
-                        else -> navController.navigate(uri)
+            content = {
+                Box(Modifier.fillMaxSize().layoutId("browse")) {
+                    HubScreen(loader = SpInternalApi::getBrowseView)
+                }
+                if (showingResults) {
+                    Box(Modifier.fillMaxSize().layoutId("results")) {
+                        SearchBinder(viewModel.searchResponse, onClick = { type, uri ->
+                            when (type) {
+                                SearchEntity.EntityCase.TRACK -> viewModel.dispatchPlay(uri)
+                                else -> navController.navigate(uri)
+                            }
+                        })
                     }
-                })
+                }
+            }
+        ) { measurables, constraints ->
+            val targetId = if (showingResults) "results" else "browse"
+            val active = measurables.firstOrNull { it.layoutId == targetId }?.measure(constraints)
+            layout(constraints.maxWidth, constraints.maxHeight) {
+                active?.placeRelative(0, 0)
             }
         }
     }
@@ -156,7 +160,10 @@ private fun SearchBinder(
             val context = LocalContext.current
 
             LazyColumn(Modifier.fillMaxSize()) {
-                items(response.hitsList) { entity ->
+                itemsIndexed(
+                    items = response.hitsList,
+                    key = { index, entity -> "${entity.uri}_$index" }
+                ) { _, entity ->
                     val text = remember(entity) {
                         when (entity.entityCase) {
                             SearchEntity.EntityCase.TRACK -> {

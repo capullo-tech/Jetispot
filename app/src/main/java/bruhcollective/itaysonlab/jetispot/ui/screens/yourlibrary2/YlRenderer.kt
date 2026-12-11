@@ -63,11 +63,14 @@ fun YLRPinned(
   if (item.predefType == PredefCeType.COLLECTION && item.predefDyn.toIntOrNull() == 0) return // don't display "liked songs" if the rootlist is empty
 
   val ylDelegate = LocalYlDelegate.current
-  var ownerUsername by remember { mutableStateOf(item.subtitle) }
+  val cachedOwner = if (item.predefType == PredefCeType.ROOTLIST) {
+    ylDelegate.getCachedDisplayName(item.subtitle)
+  } else null
+  var ownerUsername by remember(item.subtitle) { mutableStateOf(cachedOwner ?: item.subtitle) }
 
   // if user has pinned a playlist, fetch display name instead of uuid
-  LaunchedEffect(Unit) {
-    if (item.predefType == PredefCeType.ROOTLIST) {
+  LaunchedEffect(item.predefType, item.subtitle) {
+    if (item.predefType == PredefCeType.ROOTLIST && cachedOwner == null) {
       ownerUsername = ylDelegate.getDisplayName(item.subtitle)
     }
   }
@@ -90,10 +93,14 @@ fun YLRPinned(
       )
     } else {
       if (item.picture.isEmpty()) {
-        var pic by remember { mutableStateOf<String?>(null) }
+        val uri = item.ceUri()
+        val cachedPic = ylDelegate.getCachedPinnedRootlistPicture(uri)
+        var pic by remember(uri) { mutableStateOf(cachedPic) }
 
-        LaunchedEffect(Unit) {
-          pic = ylDelegate.getPinnedRootlistPicture(item.ceUri())
+        LaunchedEffect(uri) {
+          if (pic == null) {
+            pic = ylDelegate.getPinnedRootlistPicture(uri)
+          }
         }
 
         if (pic == null) {
@@ -165,10 +172,13 @@ fun YLRRootlist(
 ) {
   if (item.name.isEmpty()) return
   val localYlDelegate = LocalYlDelegate.current
-  var playlistOwner by remember { mutableStateOf(item.ownerUsername) }
+  val cachedOwner = localYlDelegate.getCachedDisplayName(item.ownerUsername)
+  var playlistOwner by remember(item.ownerUsername) { mutableStateOf(cachedOwner ?: item.ownerUsername) }
 
-  LaunchedEffect(Unit) {
-    playlistOwner = localYlDelegate.getDisplayName(item.ownerUsername)
+  LaunchedEffect(item.ownerUsername) {
+    if (cachedOwner == null) {
+      playlistOwner = localYlDelegate.getDisplayName(item.ownerUsername)
+    }
   }
 
   YLRGenericItem(
@@ -186,12 +196,15 @@ fun YLRAlbum(
   item: CollectionAlbum,
   modifier: Modifier
 ) {
+  val artistsText = remember(item.rawArtistsData) {
+    item.rawArtistsData.split("|").joinToString { it.split("=")[1] }
+  }
   YLRGenericItem(
     picUrl = "https://i.scdn.co/image/${item.picture}",
     picCircle = false,
     picPlaceholder = "album",
     title = item.name,
-    subtitle = item.rawArtistsData.split("|").joinToString { it.split("=")[1] },
+    subtitle = artistsText,
     modifier = modifier
   )
 }
