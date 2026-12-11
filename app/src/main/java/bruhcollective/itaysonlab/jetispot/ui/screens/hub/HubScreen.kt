@@ -64,7 +64,7 @@ fun HubScreen(
                 span = {
                   GridItemSpan(2)
                 },
-                contentType = header.component.javaClass.simpleName,
+                contentType = header.component,
               ) {
                 HubBinder(header)
               }
@@ -72,17 +72,15 @@ fun HubScreen(
 
             body.forEach { item ->
               if (item.component.isGrid() && !item.children.isNullOrEmpty()) {
-                items(item.children, key = { dItem -> dItem.id }, contentType = {
-                  item.component.javaClass.simpleName
+                items(item.children, key = { dItem -> dItem.id }, contentType = { cItem ->
+                  cItem.component
                 }) { cItem ->
                   HubBinder(cItem)
                 }
               } else {
                 item(span = {
                   GridItemSpan(if (item.component.isGrid()) 1 else 2)
-                }, key = item.id, contentType = {
-                  item.component.javaClass.simpleName
-                }) {
+                }, key = item.id, contentType = item.component) {
                   HubBinder(item, isRenderingInGrid = item.component.isGrid())
                 }
               }

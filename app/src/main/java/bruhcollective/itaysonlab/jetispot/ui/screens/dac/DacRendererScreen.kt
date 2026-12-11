@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -23,6 +24,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import bruhcollective.itaysonlab.jetispot.core.SpPlayerServiceManager
 import bruhcollective.itaysonlab.jetispot.core.api.SpInternalApi
 import bruhcollective.itaysonlab.jetispot.core.collection.db.LocalCollectionDao
@@ -43,6 +45,10 @@ import com.spotify.dac.api.v1.proto.DacResponse
 import com.spotify.dac.player.v1.proto.PlayCommand
 import com.spotify.home.dac.component.experimental.v1.proto.FilterComponent
 import com.spotify.home.dac.component.v1.proto.HomePageComponent
+import com.spotify.home.dac.component.v1.proto.PlaylistCardMediumComponent
+import com.spotify.home.dac.component.v1.proto.PlaylistCardShortcutComponent
+import com.spotify.home.dac.component.v1.proto.SectionComponent
+import com.spotify.home.dac.component.v1.proto.ShortcutsSectionComponent
 import com.spotify.home.dac.component.v1.proto.ToolbarComponent
 import com.spotify.home.dac.component.v2.proto.ToolbarComponentV2
 import com.squareup.moshi.Moshi
@@ -50,6 +56,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.IdentityHashMap
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
@@ -65,8 +72,9 @@ fun DacRendererScreen(
 ) {
   val navController = LocalNavigationController.current
 
-  val scrollBehavior = if (!fullscreen) TopAppBarDefaults.exitUntilCollapsedScrollBehavior() else TopAppBarDefaults.pinnedScrollBehavior()
+  val scrollBehavior = if (!fullscreen) TopAppBarDefaults.exitUntilCollapsedScrollBehavior() else null
   val scope = rememberCoroutineScope()
+  val listState = rememberLazyListState()
 
   LaunchedEffect(Unit) {
     viewModel.load(loader)
@@ -90,8 +98,9 @@ fun DacRendererScreen(
               }
             }, scrollBehavior = scrollBehavior)
           }
-        }, modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection), contentWindowInsets = WindowInsets(top = 0.dp)) { padding ->
+        }, modifier = if (scrollBehavior != null) Modifier.nestedScroll(scrollBehavior.nestedScrollConnection) else Modifier, contentWindowInsets = WindowInsets(top = 0.dp)) { padding ->
           LazyColumn(
+            state = listState,
             modifier = Modifier
               .fillMaxHeight()
               .padding(padding)
@@ -143,21 +152,70 @@ class DacViewModel @Inject constructor(
   private val _state = mutableStateOf<State>(State.Loading)
   val state: State get() = _state.value
   private val updatedRootlistImages = ConcurrentHashMap.newKeySet<String>()
+  @Volatile
+  private var unpackedChildrenMap: IdentityHashMap<MessageLite, List<MessageLite>> = IdentityHashMap()
+
+  override fun getUnpackedChildren(parent: MessageLite): List<MessageLite>? {
+    return unpackedChildrenMap[parent]
+  }
 
   suspend fun load(loader: suspend SpInternalApi.(String) -> DacResponse) {
     if (_state.value is State.Loaded) return
     _state.value = try {
-      val (sticky, list) = withContext(Dispatchers.Default) {
+      val (sticky, list, childrenMap, rootlistUpdates) = withContext(Dispatchers.Default) {
         val messages = parseMessages(when (val protoList = spInternalApi.loader(facet).component.dynamicUnpack()) {
           is VerticalListComponent -> protoList.componentsList
           is HomePageComponent -> protoList.componentsList
           else -> error("Invalid root for DAC renderer! Found: ${protoList.javaClass.simpleName}")
         })
 
-        if (messages.first() is ToolbarComponent || messages.first() is ToolbarComponentV2) {
+        val children = IdentityHashMap<MessageLite, List<MessageLite>>()
+        val pendingRootlistUpdates = ArrayList<Triple<String, String, Boolean>>()
+
+        messages.forEach { msg ->
+          when (msg) {
+            is SectionComponent -> {
+              val unpacked = msg.componentsList.map { it.dynamicUnpack() }
+              children[msg] = unpacked
+              unpacked.forEach { child ->
+                if (child is PlaylistCardMediumComponent) {
+                  pendingRootlistUpdates.add(Triple(child.navigateUri, child.imageUri, true))
+                }
+              }
+            }
+            is ShortcutsSectionComponent -> {
+              val unpacked = msg.shortcutsList.map { it.dynamicUnpack() }
+              children[msg] = unpacked
+              unpacked.forEach { child ->
+                if (child is PlaylistCardShortcutComponent) {
+                  pendingRootlistUpdates.add(Triple(child.navigateUri, child.imageUri, false))
+                }
+              }
+            }
+            is ToolbarComponentV2 -> {
+              children[msg] = msg.itemsList.map { it.dynamicUnpack() }
+            }
+            is ToolbarComponent -> {
+              children[msg] = msg.itemsList.map { it.dynamicUnpack() }
+            }
+          }
+        }
+
+        val (stickyMsg, bodyList) = if (messages.firstOrNull() is ToolbarComponent || messages.firstOrNull() is ToolbarComponentV2) {
           messages.first() to messages.drop(1)
         } else {
           null to messages
+        }
+
+        LoadResult(stickyMsg, bodyList, children, pendingRootlistUpdates)
+      }
+
+      unpackedChildrenMap = childrenMap
+      if (rootlistUpdates.isNotEmpty()) {
+        viewModelScope.launch(Dispatchers.IO) {
+          rootlistUpdates.forEach { (uri, image, overwrite) ->
+            updateRootlistImage(uri, image, overwrite)
+          }
         }
       }
 
@@ -167,6 +225,13 @@ class DacViewModel @Inject constructor(
       State.Error(e)
     }
   }
+
+  private data class LoadResult(
+    val sticky: MessageLite?,
+    val list: List<MessageLite>,
+    val childrenMap: IdentityHashMap<MessageLite, List<MessageLite>>,
+    val rootlistUpdates: List<Triple<String, String, Boolean>>
+  )
 
   private fun parseMessages(list: List<Any>): List<MessageLite> = list.map { item ->
     try {

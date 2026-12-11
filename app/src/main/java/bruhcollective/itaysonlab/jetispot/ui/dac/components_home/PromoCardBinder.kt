@@ -39,11 +39,18 @@ fun PromoCardBinder(
 
     val curScheme = MaterialTheme.colorScheme
     val isDark = isSystemInDarkTheme()
-    var colorScheme by remember { mutableStateOf(curScheme) }
+    val parsedColor = remember(item.gradientColor) {
+        runCatching { android.graphics.Color.parseColor("#${item.gradientColor}") }.getOrNull()
+    }
+    var colorScheme by remember(parsedColor, isDark) {
+        mutableStateOf(parsedColor?.let { ColorToScheme.getCached(it, isDark) } ?: curScheme)
+    }
 
-    LaunchedEffect(item.gradientColor) {
-        val clr = android.graphics.Color.parseColor("#${item.gradientColor}")
-        colorScheme = ColorToScheme.convert(clr, isDark)
+    LaunchedEffect(parsedColor, isDark) {
+        val clr = parsedColor ?: return@LaunchedEffect
+        if (ColorToScheme.getCached(clr, isDark) == null) {
+            colorScheme = ColorToScheme.convert(clr, isDark)
+        }
     }
 
     MaterialTheme(colorScheme = colorScheme) {

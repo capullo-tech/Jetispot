@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import bruhcollective.itaysonlab.jetispot.ui.dac.LocalDacDelegate
 import bruhcollective.itaysonlab.jetispot.ui.ext.dynamicUnpack
 import bruhcollective.itaysonlab.jetispot.ui.navigation.LocalNavigationController
 import bruhcollective.itaysonlab.jetispot.ui.shared.PreviewableAsyncImage
@@ -36,7 +37,10 @@ import com.spotify.home.dac.component.v2.proto.ToolbarComponentV2
 fun ToolbarComponent2Binder(
   item: ToolbarComponentV2
 ) {
-  val unpackedItems = remember(item) { item.itemsList.map { it.dynamicUnpack() } }
+  val localDacDelegate = LocalDacDelegate.current
+  val unpackedItems = remember(item, localDacDelegate) {
+    localDacDelegate.getUnpackedChildren(item) ?: item.itemsList.map { it.dynamicUnpack() }
+  }
   TopAppBar(title = {
     Text(item.dayPartMessage, fontWeight = FontWeight.SemiBold)
   }, actions = {

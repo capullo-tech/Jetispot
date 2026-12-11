@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import bruhcollective.itaysonlab.jetispot.ui.dac.LocalDacDelegate
 import bruhcollective.itaysonlab.jetispot.ui.ext.dynamicUnpack
 import bruhcollective.itaysonlab.jetispot.ui.navigation.LocalNavigationController
 import com.spotify.home.dac.component.v1.proto.ToolbarComponent
@@ -24,7 +25,10 @@ import com.spotify.home.dac.component.v1.proto.ToolbarItemSettingsComponent
 fun ToolbarComponentBinder(
   item: ToolbarComponent
 ) {
-  val unpackedItems = remember(item) { item.itemsList.map { it.dynamicUnpack() } }
+  val localDacDelegate = LocalDacDelegate.current
+  val unpackedItems = remember(item, localDacDelegate) {
+    localDacDelegate.getUnpackedChildren(item) ?: item.itemsList.map { it.dynamicUnpack() }
+  }
   TopAppBar(title = {
     Text(item.dayPartMessage)
   }, actions = {
