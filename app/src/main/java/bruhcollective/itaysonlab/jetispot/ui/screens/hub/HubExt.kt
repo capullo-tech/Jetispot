@@ -119,7 +119,7 @@ fun HubScaffold(
                                 body,
                                 key = { it.id },
                                 contentType = { it.component.javaClass.simpleName }) {
-                                Box(modifier = Modifier.animateItemPlacement()) {
+                                Box(modifier = Modifier.animateItem()) {
                                     HubBinder(it)
                                 }
                             }
