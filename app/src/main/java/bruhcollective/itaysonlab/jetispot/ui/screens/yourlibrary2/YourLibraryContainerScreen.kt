@@ -322,7 +322,7 @@ fun AnimatedChipRow(
         Text(item.name)
       }, leadingIcon = {
         if (selected) Icon(Icons.Rounded.Check, null)
-      }, modifier = Modifier.animateItemPlacement())
+      }, modifier = Modifier.animateItem())
     }
   }
 }

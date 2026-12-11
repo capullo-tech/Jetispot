@@ -1,41 +1,42 @@
 [versions]
-agp = "8.13.0"
-compileSdk = "36"
-minSdk = "23"
-accompanist = "0.33.0-alpha" # max: 0.36.0 https://mvnrepository.com/artifact/com.google.accompanist/accompanist-navigation-animation
-activityCompose = "1.9.3" # max: 1.10.1 https://mvnrepository.com/artifact/androidx.activity/activity-compose?
-appcompat = "1.7.1"
-coilCompose = "2.7.0" # max: 2.7.0 https://mvnrepository.com/artifact/io.coil-kt/coil-compose
+agp = "9.5.3"
+compileSdk = "37"
+compileSdkMinor = "1"
+minSdk = "24"
+accompanist = "0.36.0" # max 0.y.z: https://mvnrepository.com/artifact/com.google.accompanist/accompanist-navigation-animation
+activityCompose = "1.13.0" # max 1.y.z: https://mvnrepository.com/artifact/androidx.activity/activity-compose
+appcompat = "1.8.0"
+coilCompose = "2.7.0" # max 2.y.z: https://mvnrepository.com/artifact/io.coil-kt/coil-compose
 # coil3 -> https://mvnrepository.com/artifact/io.coil-kt.coil3/coil-compose
-composeBom = "2024.09.00"
-converterMoshi = "2.9.0"
-converterProtobuf = "2.9.0"
-coreKtx = "1.16.0" # 1.17.0 max: https://mvnrepository.com/artifact/androidx.core/core-ktx?
+composeBom = "2026.12.00" # Compose 1.13.1 / Material3 1.5.0 (max 1.y.z)
+converterMoshi = "2.12.0"
+converterProtobuf = "2.12.0"
+coreKtx = "1.19.1" # max 1.y.z
 customview = "1.2.0"
-customviewPoolingcontainer = "1.1.0" # max: 1.1.0 https://mvnrepository.com/artifact/androidx.customview/customview-poolingcontainer
-datastore = "1.1.7" # max: 1.1.7 https://mvnrepository.com/artifact/androidx.datastore/datastore?
-desugar_jdk_libs = "2.1.5" # max: 2.0.4 https://mvnrepository.com/artifact/com.android.tools/desugar_jdk_libs
-hilt = "2.57.1" # max: 2.57.1 https://mvnrepository.com/artifact/com.google.dagger/hilt-android
-hiltNavigationCompose = "1.2.0" # max: https://mvnrepository.com/artifact/androidx.hilt/hilt-navigation-compose
-kotlin = "2.2.10"
-kotlinxCoroutinesGuava = "1.10.2" # max: https://mvnrepository.com/artifact/org.jetbrains.kotlinx/kotlinx-coroutines-guava
-kotlinxDatetime = "0.6.2" # max: 0.7.1 https://mvnrepository.com/artifact/org.jetbrains.kotlinx/kotlinx-datetime
-kotlinxSerializationJson = "1.9.0" # https://mvnrepository.com/artifact/org.jetbrains.kotlinx/kotlinx-serialization-json
-ksp = "2.2.10-2.0.2"
-lifecycleRuntimeKtx = "2.9.2" # https://mvnrepository.com/artifact/androidx.lifecycle/lifecycle-runtime-ktx?p=2
-loggingInterceptor = "4.12.0" # max: 5.1.0 https://mvnrepository.com/artifact/com.squareup.okhttp3/logging-interceptor
-materialMotionComposeCore = "2.0.1" # max: 2.0.1 https://mvnrepository.com/artifact/io.github.fornewid/material-motion-compose-core
-materialMotionComposeNavigation = "1.1.3" # max: 1.1.3 https://mvnrepository.com/artifact/io.github.fornewid/material-motion-compose-navigation
+customviewPoolingcontainer = "1.1.0" # max 1.y.z: https://mvnrepository.com/artifact/androidx.customview/customview-poolingcontainer
+datastore = "1.3.0" # max 1.y.z (unlocked by minSdk 24)
+desugar_jdk_libs = "2.1.5" # max 2.y.z: https://mvnrepository.com/artifact/com.android.tools/desugar_jdk_libs
+hilt = "2.61" # max 2.y.z (unlocked by AGP 9.x)
+hiltNavigationCompose = "1.4.0" # max 1.y.z (unlocked by AGP 9.1+ & compileSdk 37)
+kotlin = "2.4.21" # max 2.y.z supported by Hilt 2.61 shaded kotlin-metadata-jvm (max metadata 2.4.0)
+kotlinxCoroutinesGuava = "1.11.0" # max 1.y.z: https://mvnrepository.com/artifact/org.jetbrains.kotlinx/kotlinx-coroutines-guava
+kotlinxDatetime = "0.8.0" # max 0.y.z: https://mvnrepository.com/artifact/org.jetbrains.kotlinx/kotlinx-datetime
+kotlinxSerializationJson = "1.13.0" # max 1.y.z (unlocked by Kotlin 2.5 & R8 9.5.29)
+ksp = "2.3.15"
+lifecycleRuntimeKtx = "2.11.1" # max 2.y.z (unlocked by AGP 9.1+ & compileSdk 37)
+loggingInterceptor = "4.12.1" # max 4.y.z: https://mvnrepository.com/artifact/com.squareup.okhttp3/logging-interceptor
+materialMotionComposeCore = "2.0.1" # max 2.y.z: https://mvnrepository.com/artifact/io.github.fornewid/material-motion-compose-core
+materialMotionComposeNavigation = "1.1.3" # max 1.y.z: https://mvnrepository.com/artifact/io.github.fornewid/material-motion-compose-navigation
 media2 = "1.3.0"
-mmkv = "1.3.14" # max: 2.2.3 https://mvnrepository.com/artifact/com.tencent/mmkv
-moshix = "0.31.0" # max: 0.31.0 https://mvnrepository.com/artifact/dev.zacsweers.moshix/moshi-compiler-plugin
-navigationCompose = "2.9.3" # max: 2.9.3 https://mvnrepository.com/artifact/androidx.navigation/navigation-compose?p=2
-paletteKtx = "1.0.0"
-protobufJava = "3.25.8" # max: 4.32.0 https://mvnrepository.com/artifact/com.google.protobuf/protobuf-java?p=3
-protobufPlugin = "0.9.5"
-retrofit = "2.9.0"
-room = "2.7.2" # max: 2.7.2 https://mvnrepository.com/artifact/androidx.room/room-runtime?
-slf4jHandroid = "2.0.13"
+mmkv = "1.3.17" # max 1.y.z: https://mvnrepository.com/artifact/com.tencent/mmkv
+moshix = "0.38.0" # max 0.y.z for Kotlin 2.4.x (0.39.x targets Kotlin 2.5.0)
+navigationCompose = "2.10.2" # max 2.y.z (unlocked by AGP 9.1+ & compileSdk 37)
+paletteKtx = "1.1.0" # max 1.y.z (unlocked by minSdk 24)
+protobufJava = "3.25.9" # max 3.y.z: https://mvnrepository.com/artifact/com.google.protobuf/protobuf-java
+protobufPlugin = "0.10.1"
+retrofit = "2.12.0"
+room = "2.8.5" # max 2.y.z: https://mvnrepository.com/artifact/androidx.room/room-runtime
+slf4jHandroid = "2.0.20"
 snapcast = "v0.35.0"
 
 [libraries]

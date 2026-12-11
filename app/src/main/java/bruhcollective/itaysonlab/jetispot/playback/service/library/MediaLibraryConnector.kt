@@ -18,8 +18,7 @@ import bruhcollective.itaysonlab.jetispot.core.objs.external.PersonalizedRecomme
 import bruhcollective.itaysonlab.jetispot.core.objs.external.PersonalizedRecommendationsRequest
 import bruhcollective.itaysonlab.jetispot.core.util.Log
 import bruhcollective.itaysonlab.jetispot.playback.helpers.*
-import kotlinx.datetime.Clock
-import kotlinx.datetime.Instant
+import kotlin.time.Clock
 import javax.inject.Inject
 
 @SuppressLint("RestrictedApi")
