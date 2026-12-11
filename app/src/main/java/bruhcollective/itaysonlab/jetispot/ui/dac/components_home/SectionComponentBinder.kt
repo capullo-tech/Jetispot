@@ -8,11 +8,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,9 +39,22 @@ fun SectionComponentBinder(
 ) {
   val localDacDelegate = LocalDacDelegate.current
 
-  val list = item.componentsList.map { it.dynamicUnpack() }
+  val list = remember(item) { item.componentsList.map { it.dynamicUnpack() } }
   LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-    items(list) { listItem ->
+    itemsIndexed(
+      items = list,
+      key = { index, listItem ->
+        when (listItem) {
+          is AlbumCardMediumComponent -> "album_${listItem.navigateUri}_$index"
+          is PlaylistCardMediumComponent -> "playlist_${listItem.navigateUri}_$index"
+          is ArtistCardMediumComponent -> "artist_${listItem.navigateUri}_$index"
+          is EpisodeCardMediumComponent -> "episode_${listItem.navigateUri}_$index"
+          is ShowCardMediumComponent -> "show_${listItem.navigateUri}_$index"
+          else -> "${listItem.javaClass.simpleName}_$index"
+        }
+      },
+      contentType = { _, listItem -> listItem.javaClass.simpleName }
+    ) { _, listItem ->
       when (listItem) {
         is AlbumCardMediumComponent -> MediumCard(
           title = listItem.title,
@@ -51,7 +65,7 @@ fun SectionComponentBinder(
         )
 
         is PlaylistCardMediumComponent -> {
-          LaunchedEffect(Unit) {
+          LaunchedEffect(listItem.navigateUri, listItem.imageUri) {
             withContext(Dispatchers.IO) {
               localDacDelegate.updateRootlistImage(listItem.navigateUri, listItem.imageUri, overwrite = true)
             }

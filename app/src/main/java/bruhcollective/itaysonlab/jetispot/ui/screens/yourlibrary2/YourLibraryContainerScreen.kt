@@ -45,6 +45,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -83,12 +84,17 @@ import bruhcollective.itaysonlab.jetispot.ui.navigation.LocalNavigationControlle
 import bruhcollective.itaysonlab.jetispot.ui.shared.PagingLoadingPage
 import bruhcollective.itaysonlab.jetispot.ui.shared.PreviewableAsyncImage
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
 @OptIn(
@@ -108,9 +114,7 @@ fun YourLibraryContainerScreen(
   var query by remember { mutableStateOf("") }
 
   LaunchedEffect(Unit) {
-    launch {
-      viewModel.load()
-    }
+    viewModel.ensureLoaded()
   }
 
   Scaffold(topBar = {
@@ -223,13 +227,21 @@ fun YourLibraryContainerScreen(
         }
       )
 
-      AnimatedChipRow(
+      val playlistLabel = stringResource(id = R.string.filter_playlist)
+      val artistLabel = stringResource(id = R.string.filter_artist)
+      val albumLabel = stringResource(id = R.string.filter_album)
+      val showLabel = stringResource(id = R.string.filter_show)
+      val chips = remember(playlistLabel, artistLabel, albumLabel, showLabel) {
         listOf(
-          ChipItem("playlists", stringResource(id = R.string.filter_playlist)),
-          ChipItem("artists", stringResource(id = R.string.filter_artist)),
-          ChipItem("albums", stringResource(id = R.string.filter_album)),
-          ChipItem("shows", stringResource(id = R.string.filter_show))
-        ),
+          ChipItem("playlists", playlistLabel),
+          ChipItem("artists", artistLabel),
+          ChipItem("albums", albumLabel),
+          ChipItem("shows", showLabel)
+        )
+      }
+
+      AnimatedChipRow(
+        chips,
         viewModel.selectedTabId
       ) {
         viewModel.selectedTabId = it
@@ -244,35 +256,35 @@ fun YourLibraryContainerScreen(
     }
   }, contentWindowInsets = WindowInsets(bottom = 0.dp)) { padding ->
     if (viewModel.loaded) {
-      LazyColumn(
-        state = state,
-        modifier = Modifier
-          .padding(padding)
-          .fillMaxSize()
-      ) {
-        if (viewModel.filteredContent.isNotEmpty()) {
-          items(
-            viewModel.filteredContent,
-            key = { it.javaClass.simpleName + "_" + it.ceId() },
-            contentType = { it.javaClass.simpleName }) { item ->
-            CompositionLocalProvider(LocalYlDelegate provides viewModel) {
+      CompositionLocalProvider(LocalYlDelegate provides viewModel) {
+        LazyColumn(
+          state = state,
+          modifier = Modifier
+            .padding(padding)
+            .fillMaxSize()
+        ) {
+          if (viewModel.filteredContent.isNotEmpty()) {
+            items(
+              viewModel.filteredContent,
+              key = { it.javaClass.simpleName + "_" + it.ceId() },
+              contentType = { it.javaClass.simpleName }) { item ->
               YlRenderer(item, modifier = Modifier
                 .clickable { navController.navigate(item.ceUri()) }
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp)
                 .animateItemPlacement())
             }
-          }
-        } else {
-          item("NoSearchResult") {
-            Box(
-              modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 16.dp)
-                .animateItemPlacement(),
-              contentAlignment = Alignment.Center
-            ) {
-              Text(stringResource(R.string.search_no_results))
+          } else {
+            item("NoSearchResult") {
+              Box(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .padding(top = 16.dp)
+                  .animateItemPlacement(),
+                contentAlignment = Alignment.Center
+              ) {
+                Text(stringResource(R.string.search_no_results))
+              }
             }
           }
         }
@@ -287,7 +299,8 @@ fun YourLibraryContainerScreen(
   }
 }
 
-class ChipItem(val id: String, val name: String)
+@Immutable
+data class ChipItem(val id: String, val name: String)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -325,6 +338,9 @@ class YourLibraryContainerViewModel @Inject constructor(
 ) : ViewModel(), YlDelegate {
   private var content by mutableStateOf<List<CollectionEntry>>(emptyList())
   private val debouncedSearch = MutableStateFlow("")
+  private val displayNameCache = ConcurrentHashMap<String, String>()
+  private val pinnedPictureCache = ConcurrentHashMap<String, String>()
+  private var profilePictureRequested = false
   var loaded by mutableStateOf(false)
   var selectedTabId: String by mutableStateOf("")
   var filteredContent by mutableStateOf<List<CollectionEntry>>(emptyList())
@@ -336,36 +352,58 @@ class YourLibraryContainerViewModel @Inject constructor(
         .debounce(200L)
         .collectLatest { search ->
           if (content.isNotEmpty()) {
-            filteredContent = if (search.isEmpty()) {
-              content
-            } else {
-              content.filter { ce ->
-                when (ce) {
-                  is CollectionRootlistItem -> ce.name.contains(search, ignoreCase = true)
-                  is CollectionArtist -> ce.name.contains(search, ignoreCase = true)
-                  is CollectionPinnedItem -> ce.name.contains(search, ignoreCase = true)
-                  is CollectionEpisode -> ce.name.contains(search, ignoreCase = true) || ce.showName.contains(search, ignoreCase = true)
-                  is CollectionAlbum -> ce.name.contains(search, ignoreCase = true) || ce.rawArtistsData.contains(search, ignoreCase = true)
-                  is CollectionShow -> ce.name.contains(search, ignoreCase = true) || ce.publisher.contains(search, ignoreCase = true)
-                  else -> ce.ceId().contains(search, ignoreCase = true)
-                }
-              }
-            }
+            filteredContent = applySearchFilter(content, search)
           }
         }
     }
   }
 
-  override suspend fun getDisplayName(ownerUsername: String) = spMetadataRequester.request {
-    user("spotify:user:$ownerUsername")
-  }.userProfiles["spotify:user:$ownerUsername"]?.name?.value ?: ownerUsername
+  private fun applySearchFilter(items: List<CollectionEntry>, search: String): List<CollectionEntry> {
+    if (search.isEmpty()) return items
+    return items.filter { ce ->
+      when (ce) {
+        is CollectionRootlistItem -> ce.name.contains(search, ignoreCase = true)
+        is CollectionArtist -> ce.name.contains(search, ignoreCase = true)
+        is CollectionPinnedItem -> ce.name.contains(search, ignoreCase = true)
+        is CollectionEpisode -> ce.name.contains(search, ignoreCase = true) || ce.showName.contains(search, ignoreCase = true)
+        is CollectionAlbum -> ce.name.contains(search, ignoreCase = true) || ce.rawArtistsData.contains(search, ignoreCase = true)
+        is CollectionShow -> ce.name.contains(search, ignoreCase = true) || ce.publisher.contains(search, ignoreCase = true)
+        else -> ce.ceId().contains(search, ignoreCase = true)
+      }
+    }
+  }
+
+  override fun getCachedDisplayName(ownerUsername: String): String? = displayNameCache[ownerUsername]
+
+  override suspend fun getDisplayName(ownerUsername: String): String {
+    displayNameCache[ownerUsername]?.let { return it }
+    val resolved = spMetadataRequester.request {
+      user("spotify:user:$ownerUsername")
+    }.userProfiles["spotify:user:$ownerUsername"]?.name?.value ?: ownerUsername
+    displayNameCache[ownerUsername] = resolved
+    return resolved
+  }
+
+  override fun getCachedPinnedRootlistPicture(uri: String): String? = pinnedPictureCache[uri]
 
   override suspend fun getPinnedRootlistPicture(uri: String): String? {
-    return dao.getRootlistImage(uri)
+    pinnedPictureCache[uri]?.let { return it }
+    return dao.getRootlistImage(uri)?.also { pinnedPictureCache[uri] = it }
+  }
+
+  suspend fun ensureLoaded() {
+    if (loaded) return
+    load()
   }
 
   suspend fun load() {
-    getProfilePicture()
+    if (!profilePictureRequested) {
+      profilePictureRequested = true
+      viewModelScope.launch {
+        getProfilePicture()
+      }
+    }
+
     val type = when (selectedTabId) {
       "playlists" -> FetchType.Playlists
       "albums" -> FetchType.Albums
@@ -374,41 +412,64 @@ class YourLibraryContainerViewModel @Inject constructor(
       else -> FetchType.All
     }
 
-    val albums = dao.getAlbums()
-    val artists = dao.getArtists()
-    val playlists = dao.getRootlist()
-    val shows = dao.getShows()
+    val loadedContent = withContext(Dispatchers.IO) {
+      coroutineScope {
+        val pinsDeferred = async { dao.getPins() }
+        val mainItems: List<CollectionEntry> = when (type) {
+          FetchType.Playlists -> dao.getRootlist()
+          FetchType.Artists -> dao.getArtists()
+          FetchType.Albums -> dao.getAlbums()
+          FetchType.Shows -> dao.getShows()
+          FetchType.All -> {
+            val albums = async { dao.getAlbums() }
+            val artists = async { dao.getArtists() }
+            val playlists = async { dao.getRootlist() }
+            val shows = async { dao.getShows() }
+            (albums.await() + artists.await() + playlists.await() + shows.await())
+              .sortedByDescending { it.ceTimestamp() }
+          }
+        }
 
-    val pins = dao.getPins().filter { p ->
-      when (type) {
-        FetchType.Playlists -> p.uri.contains("playlist")
-        FetchType.Artists -> p.uri.contains("artist")
-        FetchType.Albums -> p.uri.contains("album")
-        FetchType.Shows -> p.uri.contains("show")
-        FetchType.All -> true
+        val pins = pinsDeferred.await().filter { p ->
+          when (type) {
+            FetchType.Playlists -> p.uri.contains("playlist")
+            FetchType.Artists -> p.uri.contains("artist")
+            FetchType.Albums -> p.uri.contains("album")
+            FetchType.Shows -> p.uri.contains("show")
+            FetchType.All -> true
+          }
+        }
+
+        val combined = ArrayList<CollectionEntry>(pins.size + mainItems.size)
+        combined.addAll(pins)
+        combined.addAll(mainItems)
+
+        var cachedTrackCount: String? = null
+        combined.forEach { entry ->
+          val uri = entry.ceUri()
+          when {
+            uri == "spotify:collection" -> {
+              if (cachedTrackCount == null) cachedTrackCount = dao.trackCount().toString()
+              entry.ceModifyPredef(PredefCeType.COLLECTION, cachedTrackCount!!)
+            }
+            uri == "spotify:collection:podcasts:episodes" -> {
+              entry.ceModifyPredef(PredefCeType.EPISODES, "")
+            }
+            uri == "spotify:collection:your-episodes" -> {
+              entry.ceModifyPredef(PredefCeType.YOUR_EPISODES, "")
+            }
+            uri.startsWith("spotify:playlist:") -> {
+              entry.ceModifyPredef(PredefCeType.ROOTLIST, "")
+            }
+          }
+        }
+
+        combined.distinctBy { it.ceUri() }
       }
     }
 
-    content = (when (type) {
-      FetchType.Playlists -> playlists
-      FetchType.Artists -> artists
-      FetchType.Albums -> albums
-      FetchType.Shows -> shows
-      FetchType.All -> {
-        (albums + artists + playlists + shows).sortedByDescending { it.ceTimestamp() }
-      }
-    }.toMutableList().also {
-      it.addAll(0, pins)
-      it.filter { p -> p.ceUri().startsWith("spotify:collection") }.forEach { pF ->
-        when (pF.ceUri()) {
-          "spotify:collection" -> pF.ceModifyPredef(PredefCeType.COLLECTION, dao.trackCount().toString())
-          "spotify:collection:podcasts:episodes" -> pF.ceModifyPredef(PredefCeType.EPISODES, "")
-          "spotify:collection:your-episodes" -> pF.ceModifyPredef(PredefCeType.YOUR_EPISODES, "")
-        }
-      }
-      it.filter { p -> p.ceUri().startsWith("spotify:playlist:") }.map { pF -> pF.ceModifyPredef(PredefCeType.ROOTLIST, "") }
-    }).distinctBy { it.ceUri() }
-    filteredContent = content
+    content = loadedContent
+    filteredContent = applySearchFilter(loadedContent, debouncedSearch.value)
     loaded = true
   }
 

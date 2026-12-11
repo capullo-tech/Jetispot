@@ -12,6 +12,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,13 +32,18 @@ private val fallbackColors = listOf("#148a08", "#e1118c", "#27856a", "#283ea3", 
 fun FindCard(
     item: HubItem
 ) {
+    val containerColor = remember(item.id, item.custom) {
+        val hex = (item.custom?.get("backgroundColor") as? String) ?: fallbackColors.random()
+        Color(android.graphics.Color.parseColor(hex))
+    }
+
     Card(
         modifier = Modifier
             .height(100.dp)
             .fillMaxWidth()
             .clickableHub(item),
         colors = CardDefaults.cardColors(
-            containerColor = Color(android.graphics.Color.parseColor((item.custom?.get("backgroundColor") as? String) ?: fallbackColors.random()))
+            containerColor = containerColor
         )
     ) {
         Box(Modifier.fillMaxSize()) {

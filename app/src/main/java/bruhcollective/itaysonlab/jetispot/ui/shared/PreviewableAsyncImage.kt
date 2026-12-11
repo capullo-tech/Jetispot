@@ -11,13 +11,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImagePainter
-import coil.compose.rememberAsyncImagePainter
+import coil.compose.AsyncImage
 
 @Composable
 fun PreviewableAsyncImage (
@@ -27,19 +30,22 @@ fun PreviewableAsyncImage (
 ) {
   if (imageUrl.isNullOrEmpty() || imageUrl == "https://i.scdn.co/image/" || imageUrl.startsWith("spotify:mosaic")) {
     Box(modifier) {
-      ImagePreview(placeholderType, modifier)
+      ImagePreview(placeholderType, Modifier.fillMaxSize())
     }
   } else {
-    val painter = rememberAsyncImagePainter(model = imageUrl, contentScale = ContentScale.Crop)
-    val isLoaded = painter.state is AsyncImagePainter.State.Success
+    var isLoaded by remember(imageUrl) { mutableStateOf(false) }
 
-    if (isLoaded) {
-      Image(painter = painter, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier)
-    } else {
-      Box(modifier) {
+    Box(modifier) {
+      if (!isLoaded) {
         ImagePreview(placeholderType, Modifier.fillMaxSize())
-        Image(painter = painter, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
       }
+      AsyncImage(
+        model = imageUrl,
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        onSuccess = { isLoaded = true },
+        modifier = Modifier.fillMaxSize()
+      )
     }
   }
 }

@@ -57,7 +57,7 @@ object ApiModule {
       addInterceptor(HttpLoggingInterceptor().apply {
         redactHeader("Authorization")
         redactHeader("client-token")
-        setLevel(HttpLoggingInterceptor.Level.BODY)
+        setLevel(HttpLoggingInterceptor.Level.BASIC)
       })
     }
   }.build()

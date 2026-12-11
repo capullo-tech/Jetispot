@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -50,6 +50,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
 // generally just a HubScreen with simplifed code and DAC arch usage
@@ -73,28 +74,33 @@ fun DacRendererScreen(
 
   when (viewModel.state) {
     is DacViewModel.State.Loaded -> {
-      Scaffold(topBar = {
-        if (fullscreen) {
-          (viewModel.state as? DacViewModel.State.Loaded)?.sticky?.let { msg ->
-            DacRender(msg)
-          }
-        } else {
-          LargeTopAppBar(title = {
-            Text(title)
-          }, navigationIcon = {
-            IconButton(onClick = { navController.popBackStack() }) {
-              Icon(Icons.Rounded.ArrowBack, null)
+      val loadedState = viewModel.state as DacViewModel.State.Loaded
+      CompositionLocalProvider(LocalDacDelegate provides viewModel) {
+        Scaffold(topBar = {
+          if (fullscreen) {
+            loadedState.sticky?.let { msg ->
+              DacRender(msg)
             }
-          }, scrollBehavior = scrollBehavior)
-        }
-      }, modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection), contentWindowInsets = WindowInsets(top = 0.dp)) { padding ->
-        LazyColumn(
-          modifier = Modifier
-            .fillMaxHeight()
-            .padding(padding)
-        ) {
-          (viewModel.state as? DacViewModel.State.Loaded)?.apply {
-            items(data) { item ->
+          } else {
+            LargeTopAppBar(title = {
+              Text(title)
+            }, navigationIcon = {
+              IconButton(onClick = { navController.popBackStack() }) {
+                Icon(Icons.Rounded.ArrowBack, null)
+              }
+            }, scrollBehavior = scrollBehavior)
+          }
+        }, modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection), contentWindowInsets = WindowInsets(top = 0.dp)) { padding ->
+          LazyColumn(
+            modifier = Modifier
+              .fillMaxHeight()
+              .padding(padding)
+          ) {
+            itemsIndexed(
+              items = loadedState.data,
+              key = { index, item -> "${item.javaClass.simpleName}_$index" },
+              contentType = { _, item -> item.javaClass.simpleName }
+            ) { _, item ->
               if (item is FilterComponent) {
                 FilterComponentBinder(item, viewModel.facet) { nf ->
                   scope.launch {
@@ -103,13 +109,11 @@ fun DacRendererScreen(
                   }
                 }
               } else {
-                CompositionLocalProvider(LocalDacDelegate provides viewModel) {
-                  DacRender(item)
-                }
+                DacRender(item)
               }
             }
 
-            item {
+            item(key = "bottom_spacer", contentType = "spacer") {
               Spacer(modifier = Modifier.height(8.dp))
             }
           }
@@ -138,8 +142,10 @@ class DacViewModel @Inject constructor(
 
   private val _state = mutableStateOf<State>(State.Loading)
   val state: State get() = _state.value
+  private val updatedRootlistImages = ConcurrentHashMap.newKeySet<String>()
 
   suspend fun load(loader: suspend SpInternalApi.(String) -> DacResponse) {
+    if (_state.value is State.Loaded) return
     _state.value = try {
       val (sticky, list) = withContext(Dispatchers.Default) {
         val messages = parseMessages(when (val protoList = spInternalApi.loader(facet).component.dynamicUnpack()) {
@@ -183,7 +189,10 @@ class DacViewModel @Inject constructor(
     image: String,
     overwrite: Boolean
   ) {
-    dao.updateRootlistPicture(uri, image, overwrite)
+    val cacheKey = "$uri|$image|$overwrite"
+    if (updatedRootlistImages.add(cacheKey)) {
+      dao.updateRootlistPicture(uri, image, overwrite)
+    }
   }
 
   sealed class State {
