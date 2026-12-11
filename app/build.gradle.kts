@@ -4,7 +4,6 @@ import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
@@ -38,7 +37,11 @@ android {
         }
     }
 
-    compileSdk = libs.versions.compileSdk.get().toInt()
+    compileSdk {
+        version = release(libs.versions.compileSdk.get().toInt()) {
+            minorApiLevel = libs.versions.compileSdkMinor.get().toInt()
+        }
+    }
 
     defaultConfig {
         applicationId = "bruhcollective.itaysonlab.jetispot"
@@ -100,23 +103,9 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlin {
-        compilerOptions {
-            jvmTarget = JvmTarget.fromTarget("17")
-            optIn.add("kotlin.RequiresOptIn")
-        }
-    }
-
     buildFeatures {
         compose = true
         buildConfig = true
-    }
-
-    applicationVariants.all {
-        outputs.all {
-            (this as com.android.build.gradle.internal.api.BaseVariantOutputImpl).outputFileName =
-                "Jetispot-${defaultConfig.versionName}-${name}.apk"
-        }
     }
 
     lint {
@@ -139,6 +128,31 @@ android {
         }
     }
     namespace = "bruhcollective.itaysonlab.jetispot"
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = JvmTarget.fromTarget("17")
+        optIn.add("kotlin.RequiresOptIn")
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        val versionName = variant.outputs.firstOrNull()?.versionName
+        variant.outputs.forEach { output ->
+            if (output is com.android.build.api.variant.impl.VariantOutputImpl) {
+                val abiFilter = output.filters.firstOrNull {
+                    it.filterType == com.android.build.api.variant.FilterConfiguration.FilterType.ABI
+                }?.identifier
+                val suffix = if (abiFilter != null) "$abiFilter-${variant.name}" else variant.name
+                output.outputFileName.set(
+                    versionName?.map { v -> "Jetispot-$v-$suffix.apk" }
+                        ?: project.provider { "Jetispot-$suffix.apk" }
+                )
+            }
+        }
+    }
 }
 
 moshi {
