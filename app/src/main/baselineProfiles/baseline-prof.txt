@@ -1,0 +1,72 @@
+# Jetispot Baseline Profile — AOT-compiled hot paths for startup, Home/Search/Library scrolling,
+# navigation, Now Playing, Room DB, Coil image loading, and Spotify DAC/Hub/Protobuf decoding.
+
+# App entry, Hilt DI, Navigation, Theme
+HSPLbruhcollective/itaysonlab/jetispot/SpApp;->**(**)**
+Lbruhcollective/itaysonlab/jetispot/SpApp;
+HSPLbruhcollective/itaysonlab/jetispot/MainActivity**;->**(**)**
+Lbruhcollective/itaysonlab/jetispot/MainActivity**;
+HSPLbruhcollective/itaysonlab/jetispot/DaggerSpApp_HiltComponents**;->**(**)**
+Lbruhcollective/itaysonlab/jetispot/DaggerSpApp_HiltComponents**;
+HSPLbruhcollective/itaysonlab/jetispot/ui/AppNavigationKt**;->**(**)**
+Lbruhcollective/itaysonlab/jetispot/ui/AppNavigationKt**;
+HSPLbruhcollective/itaysonlab/jetispot/ui/theme/**;->**(**)**
+Lbruhcollective/itaysonlab/jetispot/ui/theme/**;
+HSPLbruhcollective/itaysonlab/jetispot/ui/navigation/**;->**(**)**
+Lbruhcollective/itaysonlab/jetispot/ui/navigation/**;
+HSPLbruhcollective/itaysonlab/jetispot/ui/ext/**;->**(**)**
+Lbruhcollective/itaysonlab/jetispot/ui/ext/**;
+HSPLbruhcollective/itaysonlab/jetispot/ui/monet/**;->**(**)**
+Lbruhcollective/itaysonlab/jetispot/ui/monet/**;
+HSPLbruhcollective/itaysonlab/jetispot/ui/shared/**;->**(**)**
+Lbruhcollective/itaysonlab/jetispot/ui/shared/**;
+
+# Main tabs: Home (DAC), Search, Library (Room), Hub screens, Now Playing
+HSPLbruhcollective/itaysonlab/jetispot/ui/screens/MainTabsScreenKt**;->**(**)**
+Lbruhcollective/itaysonlab/jetispot/ui/screens/MainTabsScreenKt**;
+HSPLbruhcollective/itaysonlab/jetispot/ui/screens/Screen**;->**(**)**
+Lbruhcollective/itaysonlab/jetispot/ui/screens/Screen**;
+HSPLbruhcollective/itaysonlab/jetispot/ui/screens/dac/**;->**(**)**
+Lbruhcollective/itaysonlab/jetispot/ui/screens/dac/**;
+HSPLbruhcollective/itaysonlab/jetispot/ui/dac/**;->**(**)**
+Lbruhcollective/itaysonlab/jetispot/ui/dac/**;
+HSPLbruhcollective/itaysonlab/jetispot/ui/screens/search/**;->**(**)**
+Lbruhcollective/itaysonlab/jetispot/ui/screens/search/**;
+HSPLbruhcollective/itaysonlab/jetispot/ui/screens/yourlibrary2/**;->**(**)**
+Lbruhcollective/itaysonlab/jetispot/ui/screens/yourlibrary2/**;
+HSPLbruhcollective/itaysonlab/jetispot/ui/screens/hub/**;->**(**)**
+Lbruhcollective/itaysonlab/jetispot/ui/screens/hub/**;
+HSPLbruhcollective/itaysonlab/jetispot/ui/hub/**;->**(**)**
+Lbruhcollective/itaysonlab/jetispot/ui/hub/**;
+HSPLbruhcollective/itaysonlab/jetispot/ui/screens/nowplaying/**;->**(**)**
+Lbruhcollective/itaysonlab/jetispot/ui/screens/nowplaying/**;
+
+# Core session, auth, collection DB, networking, playback
+HSPLbruhcollective/itaysonlab/jetispot/core/**;->**(**)**
+Lbruhcollective/itaysonlab/jetispot/core/**;
+HSPLbruhcollective/itaysonlab/jetispot/playback/**;->**(**)**
+Lbruhcollective/itaysonlab/jetispot/playback/**;
+
+# Spotify DAC / Home / Metadata protos
+HSPLcom/spotify/dac/**;->**(**)**
+Lcom/spotify/dac/**;
+HSPLcom/spotify/home/dac/**;->**(**)**
+Lcom/spotify/home/dac/**;
+HSPLcom/google/protobuf/GeneratedMessageLite**;->**(**)**
+Lcom/google/protobuf/GeneratedMessageLite**;
+HSPLcom/google/protobuf/CodedInputStream**;->**(**)**
+Lcom/google/protobuf/CodedInputStream**;
+
+# Coil image loading, MMKV cache, OkHttp/Retrofit/Moshi hot paths
+HSPLcoil/**;->**(**)**
+Lcoil/**;
+HSPLcom/tencent/mmkv/MMKV;->**(**)**
+Lcom/tencent/mmkv/MMKV;
+HSPLcom/squareup/moshi/**;->**(**)**
+Lcom/squareup/moshi/**;
+HSPLokhttp3/**;->**(**)**
+Lokhttp3/**;
+HSPLokio/**;->**(**)**
+Lokio/**;
+HSPLretrofit2/**;->**(**)**
+Lretrofit2/**;

@@ -13,7 +13,7 @@ object CollectionEntityView {
     invert: Boolean,
     tag: String?
   ): HubResponse {
-    val uri = "spotify:user:${spSessionManager.session.username()}:collection"
+    val uri = "spotify:user:${spSessionManager.awaitSession().username()}:collection"
 
     val hubBody = mutableListOf<HubItem>()
     var tags = spDao.getContentFilters()

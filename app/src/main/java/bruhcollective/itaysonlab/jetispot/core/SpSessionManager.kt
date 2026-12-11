@@ -5,10 +5,13 @@ import androidx.core.content.edit
 import bruhcollective.itaysonlab.jetispot.core.util.SpUtils
 import com.spotify.connectstate.Connect
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import xyz.gianlu.librespot.common.Utils
 import xyz.gianlu.librespot.core.Session
 import java.io.File
@@ -21,8 +24,27 @@ import javax.inject.Singleton
 class SpSessionManager @Inject constructor(
     @ApplicationContext val appContext: Context,
 ) {
+    @Volatile
     private var _session: Session? = null
+    @Volatile
+    private var sessionReady = CompletableDeferred<Session>()
     val session get() = _session ?: throw IllegalStateException("Session is not created yet!")
+
+    fun hasStoredCredentials(): Boolean = File(appContext.filesDir, SP_CREDENTIALS_FILE).exists()
+    fun usernameOrNull(): String? = _session?.username()
+
+    suspend fun awaitSession(): Session = _session ?: sessionReady.await()
+
+    fun awaitSessionBlocking(timeoutMs: Long = 20_000L): Session =
+        _session ?: runBlocking { withTimeout(timeoutMs) { sessionReady.await() } }
+
+    fun failSessionStartup(cause: Throwable) {
+        synchronized(this) {
+            if (_session == null && !sessionReady.isCompleted) {
+                sessionReady.completeExceptionally(cause)
+            }
+        }
+    }
 
     sealed class SessionState {
         object Created : SessionState()
@@ -89,8 +111,15 @@ class SpSessionManager @Inject constructor(
     // Session.isValid() blocks on the auth lock while the session is reconnecting, so never call it on the main thread.
     suspend fun isSignedIn() = withContext(Dispatchers.IO) { _session?.isValid == true }
     fun setSession(s: Session) {
-        _session = s
-        _sessionState.value = SessionState.Created
+        synchronized(this) {
+            _session = s
+            _sessionState.value = SessionState.Created
+            if (sessionReady.isCompleted) {
+                sessionReady = CompletableDeferred(s)
+            } else {
+                sessionReady.complete(s)
+            }
+        }
     }
 
     companion object {

@@ -9,14 +9,12 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
-import com.google.accompanist.systemuicontroller.rememberSystemUiController
 
 private tailrec fun Context.findWindow(): Window? =
   when (this) {
@@ -30,14 +28,14 @@ fun ApplicationTheme(
   darkTheme: Boolean = isSystemInDarkTheme(),
   content: @Composable () -> Unit
 ) {
-  val window = LocalView.current.context.findWindow()
   val view = LocalView.current
-  val sysUiController = rememberSystemUiController(window)
-
-  // window?.let { WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = darkTheme }
-
-  LaunchedEffect(sysUiController, darkTheme) {
-    sysUiController.setSystemBarsColor(color = Color.Transparent, darkIcons = !darkTheme)
+  if (!view.isInEditMode) {
+    SideEffect {
+      val window = view.context.findWindow() ?: return@SideEffect
+      val controller = WindowCompat.getInsetsController(window, view)
+      controller.isAppearanceLightStatusBars = !darkTheme
+      controller.isAppearanceLightNavigationBars = !darkTheme
+    }
   }
 
   val baseShapes = MaterialTheme.shapes
