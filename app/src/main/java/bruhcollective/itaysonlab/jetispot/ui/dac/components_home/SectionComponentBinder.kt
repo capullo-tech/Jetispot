@@ -12,11 +12,11 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
 import bruhcollective.itaysonlab.jetispot.ui.dac.LocalDacDelegate
 import bruhcollective.itaysonlab.jetispot.ui.ext.dynamicUnpack
@@ -30,8 +30,8 @@ import com.spotify.home.dac.component.v1.proto.EpisodeCardMediumComponent
 import com.spotify.home.dac.component.v1.proto.PlaylistCardMediumComponent
 import com.spotify.home.dac.component.v1.proto.SectionComponent
 import com.spotify.home.dac.component.v1.proto.ShowCardMediumComponent
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+
+private val podcastCardShape = RoundedCornerShape(12.dp)
 
 @Composable
 fun SectionComponentBinder(
@@ -39,8 +39,14 @@ fun SectionComponentBinder(
 ) {
   val localDacDelegate = LocalDacDelegate.current
 
-  val list = remember(item) { item.componentsList.map { it.dynamicUnpack() } }
-  LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+  val list = remember(item, localDacDelegate) {
+    localDacDelegate.getUnpackedChildren(item) ?: item.componentsList.map { it.dynamicUnpack() }
+  }
+  LazyRow(
+    contentPadding = PaddingValues(horizontal = 16.dp),
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+    modifier = Modifier.fillMaxWidth()
+  ) {
     itemsIndexed(
       items = list,
       key = { index, listItem ->
@@ -64,20 +70,13 @@ fun SectionComponentBinder(
           imagePlaceholder = "album"
         )
 
-        is PlaylistCardMediumComponent -> {
-          LaunchedEffect(listItem.navigateUri, listItem.imageUri) {
-            withContext(Dispatchers.IO) {
-              localDacDelegate.updateRootlistImage(listItem.navigateUri, listItem.imageUri, overwrite = true)
-            }
-          }
-          MediumCard(
-            title = listItem.title,
-            subtitle = listItem.subtitle,
-            navigateUri = listItem.navigateUri,
-            imageUri = listItem.imageUri,
-            imagePlaceholder = "playlist"
-          )
-        }
+        is PlaylistCardMediumComponent -> MediumCard(
+          title = listItem.title,
+          subtitle = listItem.subtitle,
+          navigateUri = listItem.navigateUri,
+          imageUri = listItem.imageUri,
+          imagePlaceholder = "playlist"
+        )
 
         is ArtistCardMediumComponent -> MediumCard(
           title = listItem.title,
@@ -116,6 +115,12 @@ fun MediumCard(
   imagePlaceholder: String
 ) {
   val size = 160.dp
+  val imageModifier = when (imagePlaceholder) {
+    "artist" -> Modifier.size(size).clip(CircleShape)
+    "podcasts" -> Modifier.size(size).clip(podcastCardShape)
+    else -> Modifier.size(size)
+  }
+  val textAlignment = if (imagePlaceholder == "artist") Alignment.CenterHorizontally else Alignment.Start
 
   Column(
     Modifier
@@ -126,20 +131,19 @@ fun MediumCard(
     var drawnTitle = false
 
     PreviewableAsyncImage(
-      imageUrl = imageUri, placeholderType = imagePlaceholder, modifier = Modifier
-        .size(size)
-        .clip(
-          if (imagePlaceholder == "artist") CircleShape else RoundedCornerShape(if (imagePlaceholder == "podcasts") 12.dp else 0.dp)
-        )
+      imageUrl = imageUri,
+      placeholderType = imagePlaceholder,
+      size = size,
+      modifier = imageModifier
     )
 
     if (title.isNotEmpty()) {
       drawnTitle = true
-      MediumText(title, modifier = Modifier.padding(top = 8.dp).align(if (imagePlaceholder == "artist") Alignment.CenterHorizontally else Alignment.Start))
+      MediumText(title, modifier = Modifier.padding(top = 8.dp).align(textAlignment))
     }
 
     if (subtitle.isNotEmpty()) {
-      Subtext(subtitle, modifier = Modifier.padding(top = if (drawnTitle) 4.dp else 8.dp).align(if (imagePlaceholder == "artist") Alignment.CenterHorizontally else Alignment.Start))
+      Subtext(subtitle, modifier = Modifier.padding(top = if (drawnTitle) 4.dp else 8.dp).align(textAlignment))
     }
   }
 }

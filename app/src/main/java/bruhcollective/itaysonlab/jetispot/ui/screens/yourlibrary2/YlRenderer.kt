@@ -38,7 +38,8 @@ import bruhcollective.itaysonlab.jetispot.core.collection.db.model2.PredefCeType
 import bruhcollective.itaysonlab.jetispot.core.collection.db.model2.rootlist.CollectionRootlistItem
 import bruhcollective.itaysonlab.jetispot.ui.shared.ImagePreview
 import bruhcollective.itaysonlab.jetispot.ui.shared.PreviewableAsyncImage
-import coil.compose.AsyncImage
+
+private val libraryThumbShape = RoundedCornerShape(8.dp)
 
 @Composable
 fun YlRenderer(
@@ -69,8 +70,8 @@ fun YLRPinned(
   var ownerUsername by remember(item.subtitle) { mutableStateOf(cachedOwner ?: item.subtitle) }
 
   // if user has pinned a playlist, fetch display name instead of uuid
-  LaunchedEffect(item.predefType, item.subtitle) {
-    if (item.predefType == PredefCeType.ROOTLIST && cachedOwner == null) {
+  if (item.predefType == PredefCeType.ROOTLIST && cachedOwner == null) {
+    LaunchedEffect(item.subtitle) {
       ownerUsername = ylDelegate.getDisplayName(item.subtitle)
     }
   }
@@ -89,7 +90,7 @@ fun YLRPinned(
         true,
         modifier = Modifier
           .size(64.dp)
-          .clip(RoundedCornerShape(8.dp))
+          .clip(libraryThumbShape)
       )
     } else {
       if (item.picture.isEmpty()) {
@@ -97,8 +98,8 @@ fun YLRPinned(
         val cachedPic = ylDelegate.getCachedPinnedRootlistPicture(uri)
         var pic by remember(uri) { mutableStateOf(cachedPic) }
 
-        LaunchedEffect(uri) {
-          if (pic == null) {
+        if (pic == null) {
+          LaunchedEffect(uri) {
             pic = ylDelegate.getPinnedRootlistPicture(uri)
           }
         }
@@ -109,24 +110,26 @@ fun YLRPinned(
             false,
             modifier = Modifier
               .size(64.dp)
-              .clip(RoundedCornerShape(8.dp))
+              .clip(libraryThumbShape)
           )
         } else {
-          AsyncImage(
-            model = pic,
-            contentDescription = null,
+          PreviewableAsyncImage(
+            imageUrl = pic,
+            placeholderType = "playlist",
+            size = 64.dp,
             modifier = Modifier
               .size(64.dp)
-              .clip(RoundedCornerShape(8.dp))
+              .clip(libraryThumbShape)
           )
         }
       } else {
-        AsyncImage(
-          model = "https://i.scdn.co/image/${item.picture}",
-          contentDescription = null,
+        PreviewableAsyncImage(
+          imageUrl = "https://i.scdn.co/image/${item.picture}",
+          placeholderType = "playlist",
+          size = 64.dp,
           modifier = Modifier
             .size(64.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(libraryThumbShape)
         )
       }
     }
@@ -175,8 +178,8 @@ fun YLRRootlist(
   val cachedOwner = localYlDelegate.getCachedDisplayName(item.ownerUsername)
   var playlistOwner by remember(item.ownerUsername) { mutableStateOf(cachedOwner ?: item.ownerUsername) }
 
-  LaunchedEffect(item.ownerUsername) {
-    if (cachedOwner == null) {
+  if (cachedOwner == null) {
+    LaunchedEffect(item.ownerUsername) {
       playlistOwner = localYlDelegate.getDisplayName(item.ownerUsername)
     }
   }
@@ -252,9 +255,10 @@ fun YLRGenericItem(
     PreviewableAsyncImage(
       imageUrl = picUrl,
       placeholderType = picPlaceholder,
+      size = 64.dp,
       modifier = Modifier
         .size(64.dp)
-        .clip(if (picCircle) CircleShape else RoundedCornerShape(8.dp))
+        .clip(if (picCircle) CircleShape else libraryThumbShape)
     )
 
     Column(

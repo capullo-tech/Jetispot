@@ -271,16 +271,14 @@ fun YourLibraryContainerScreen(
               YlRenderer(item, modifier = Modifier
                 .clickable { navController.navigate(item.ceUri()) }
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .animateItemPlacement())
+                .padding(horizontal = 16.dp, vertical = 8.dp))
             }
           } else {
             item("NoSearchResult") {
               Box(
                 modifier = Modifier
                   .fillMaxWidth()
-                  .padding(top = 16.dp)
-                  .animateItemPlacement(),
+                  .padding(top = 16.dp),
                 contentAlignment = Alignment.Center
               ) {
                 Text(stringResource(R.string.search_no_results))
@@ -471,6 +469,52 @@ class YourLibraryContainerViewModel @Inject constructor(
     content = loadedContent
     filteredContent = applySearchFilter(loadedContent, debouncedSearch.value)
     loaded = true
+
+    prefetchMetadata(loadedContent)
+  }
+
+  private fun prefetchMetadata(items: List<CollectionEntry>) {
+    val uncachedOwners = linkedSetOf<String>()
+    val uncachedPinnedUris = mutableListOf<String>()
+
+    items.forEach { entry ->
+      when (entry) {
+        is CollectionRootlistItem -> {
+          if (entry.ownerUsername.isNotEmpty() && !displayNameCache.containsKey(entry.ownerUsername)) {
+            uncachedOwners.add(entry.ownerUsername)
+          }
+        }
+        is CollectionPinnedItem -> {
+          if (entry.predefType == PredefCeType.ROOTLIST && entry.subtitle.isNotEmpty() && !displayNameCache.containsKey(entry.subtitle)) {
+            uncachedOwners.add(entry.subtitle)
+          }
+          if (entry.picture.isEmpty() && !pinnedPictureCache.containsKey(entry.ceUri())) {
+            uncachedPinnedUris.add(entry.ceUri())
+          }
+        }
+      }
+    }
+
+    if (uncachedOwners.isEmpty() && uncachedPinnedUris.isEmpty()) return
+
+    viewModelScope.launch(Dispatchers.IO) {
+      if (uncachedPinnedUris.isNotEmpty()) {
+        uncachedPinnedUris.forEach { uri ->
+          dao.getRootlistImage(uri)?.let { pinnedPictureCache[uri] = it }
+        }
+      }
+      if (uncachedOwners.isNotEmpty()) {
+        val profiles = spMetadataRequester.request {
+          uncachedOwners.forEach { owner ->
+            user("spotify:user:$owner")
+          }
+        }.userProfiles
+        uncachedOwners.forEach { owner ->
+          val displayName = profiles["spotify:user:$owner"]?.name?.value ?: owner
+          displayNameCache[owner] = displayName
+        }
+      }
+    }
   }
 
   fun filter(search: String) {

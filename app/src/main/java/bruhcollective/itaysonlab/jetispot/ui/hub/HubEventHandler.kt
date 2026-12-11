@@ -1,6 +1,6 @@
 package bruhcollective.itaysonlab.jetispot.ui.hub
 
-import androidx.compose.runtime.Stable
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import bruhcollective.itaysonlab.jetispot.core.objs.hub.HubEvent
 import bruhcollective.itaysonlab.jetispot.core.objs.hub.HubItem
@@ -27,7 +27,12 @@ object HubEventHandler {
   }
 }
 
-@Stable
-fun Modifier.clickableHub(item: HubItem) = navAndHubClickable(enabled = item.events?.click != null) { navController, delegate ->
-  HubEventHandler.handle(navController, delegate, item.events!!.click!!)
+@Composable
+fun Modifier.clickableHub(item: HubItem): Modifier {
+  val clickEvent = item.events?.click
+  return navAndHubClickable(enabled = clickEvent != null) { navController, delegate ->
+    if (clickEvent != null) {
+      HubEventHandler.handle(navController, delegate, clickEvent)
+    }
+  }
 }
