@@ -95,7 +95,7 @@ class ConfigScreenViewModel @Inject constructor(
 
     add(ConfigItem.Preference(R.string.config_logout, { ctx, cfg ->
       ctx.getString(
-        R.string.config_logout_as, spSessionManager.session.username()
+        R.string.config_logout_as, spSessionManager.usernameOrNull().orEmpty()
       )
     }, {
       it.navigate(Dialog.Logout)

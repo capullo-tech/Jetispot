@@ -1,5 +1,6 @@
 package bruhcollective.itaysonlab.jetispot.ui.screens.dac
 
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -52,6 +53,7 @@ import com.spotify.home.dac.component.v1.proto.ShortcutsSectionComponent
 import com.spotify.home.dac.component.v1.proto.ToolbarComponent
 import com.spotify.home.dac.component.v2.proto.ToolbarComponentV2
 import com.squareup.moshi.Moshi
+import com.tencent.mmkv.MMKV
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -68,6 +70,7 @@ fun DacRendererScreen(
   title: String,
   fullscreen: Boolean = false,
   loader: suspend SpInternalApi.(String) -> DacResponse,
+  cacheKey: String? = null,
   viewModel: DacViewModel = hiltViewModel()
 ) {
   val navController = LocalNavigationController.current
@@ -77,7 +80,11 @@ fun DacRendererScreen(
   val listState = rememberLazyListState()
 
   LaunchedEffect(Unit) {
-    viewModel.load(loader)
+    viewModel.load(loader, cacheKey)
+  }
+
+  if (fullscreen) {
+    ReportDrawnWhen { viewModel.state is DacViewModel.State.Loaded }
   }
 
   when (viewModel.state) {
@@ -114,7 +121,7 @@ fun DacRendererScreen(
                 FilterComponentBinder(item, viewModel.facet) { nf ->
                   scope.launch {
                     viewModel.facet = nf
-                    viewModel.reload(loader)
+                    viewModel.reload(loader, cacheKey)
                   }
                 }
               } else {
@@ -131,7 +138,7 @@ fun DacRendererScreen(
     }
 
     is DacViewModel.State.Error -> {
-      PagingErrorPage(exception = (viewModel.state as DacViewModel.State.Error).error, onReload = { scope.launch { viewModel.reload(loader) } }, modifier = Modifier.fillMaxSize())
+      PagingErrorPage(exception = (viewModel.state as DacViewModel.State.Error).error, onReload = { scope.launch { viewModel.reload(loader, cacheKey) } }, modifier = Modifier.fillMaxSize())
     }
 
     DacViewModel.State.Loading -> {
@@ -151,7 +158,9 @@ class DacViewModel @Inject constructor(
 
   private val _state = mutableStateOf<State>(State.Loading)
   val state: State get() = _state.value
+  private var hasLoadedFromNetwork = false
   private val updatedRootlistImages = ConcurrentHashMap.newKeySet<String>()
+  private val dacCache by lazy { MMKV.mmkvWithID("dac_cache") }
   @Volatile
   private var unpackedChildrenMap: IdentityHashMap<MessageLite, List<MessageLite>> = IdentityHashMap()
 
@@ -159,70 +168,113 @@ class DacViewModel @Inject constructor(
     return unpackedChildrenMap[parent]
   }
 
-  suspend fun load(loader: suspend SpInternalApi.(String) -> DacResponse) {
-    if (_state.value is State.Loaded) return
-    _state.value = try {
-      val (sticky, list, childrenMap, rootlistUpdates) = withContext(Dispatchers.Default) {
-        val messages = parseMessages(when (val protoList = spInternalApi.loader(facet).component.dynamicUnpack()) {
-          is VerticalListComponent -> protoList.componentsList
-          is HomePageComponent -> protoList.componentsList
-          else -> error("Invalid root for DAC renderer! Found: ${protoList.javaClass.simpleName}")
-        })
+  private fun unpackDacResponse(
+    response: DacResponse,
+    collectRootlistUpdates: Boolean
+  ): LoadResult {
+    val messages = parseMessages(when (val protoList = response.component.dynamicUnpack()) {
+      is VerticalListComponent -> protoList.componentsList
+      is HomePageComponent -> protoList.componentsList
+      else -> error("Invalid root for DAC renderer! Found: ${protoList.javaClass.simpleName}")
+    })
 
-        val children = IdentityHashMap<MessageLite, List<MessageLite>>()
-        val pendingRootlistUpdates = ArrayList<Triple<String, String, Boolean>>()
+    val children = IdentityHashMap<MessageLite, List<MessageLite>>()
+    val pendingRootlistUpdates = if (collectRootlistUpdates) {
+      ArrayList<Triple<String, String, Boolean>>()
+    } else {
+      emptyList()
+    }
 
-        messages.forEach { msg ->
-          when (msg) {
-            is SectionComponent -> {
-              val unpacked = msg.componentsList.map { it.dynamicUnpack() }
-              children[msg] = unpacked
-              unpacked.forEach { child ->
-                if (child is PlaylistCardMediumComponent) {
-                  pendingRootlistUpdates.add(Triple(child.navigateUri, child.imageUri, true))
-                }
+    messages.forEach { msg ->
+      when (msg) {
+        is SectionComponent -> {
+          val unpacked = msg.componentsList.map { it.dynamicUnpack() }
+          children[msg] = unpacked
+          if (pendingRootlistUpdates is MutableList) {
+            unpacked.forEach { child ->
+              if (child is PlaylistCardMediumComponent) {
+                pendingRootlistUpdates.add(Triple(child.navigateUri, child.imageUri, true))
               }
-            }
-            is ShortcutsSectionComponent -> {
-              val unpacked = msg.shortcutsList.map { it.dynamicUnpack() }
-              children[msg] = unpacked
-              unpacked.forEach { child ->
-                if (child is PlaylistCardShortcutComponent) {
-                  pendingRootlistUpdates.add(Triple(child.navigateUri, child.imageUri, false))
-                }
-              }
-            }
-            is ToolbarComponentV2 -> {
-              children[msg] = msg.itemsList.map { it.dynamicUnpack() }
-            }
-            is ToolbarComponent -> {
-              children[msg] = msg.itemsList.map { it.dynamicUnpack() }
             }
           }
         }
-
-        val (stickyMsg, bodyList) = if (messages.firstOrNull() is ToolbarComponent || messages.firstOrNull() is ToolbarComponentV2) {
-          messages.first() to messages.drop(1)
-        } else {
-          null to messages
+        is ShortcutsSectionComponent -> {
+          val unpacked = msg.shortcutsList.map { it.dynamicUnpack() }
+          children[msg] = unpacked
+          if (pendingRootlistUpdates is MutableList) {
+            unpacked.forEach { child ->
+              if (child is PlaylistCardShortcutComponent) {
+                pendingRootlistUpdates.add(Triple(child.navigateUri, child.imageUri, false))
+              }
+            }
+          }
         }
+        is ToolbarComponentV2 -> {
+          children[msg] = msg.itemsList.map { it.dynamicUnpack() }
+        }
+        is ToolbarComponent -> {
+          children[msg] = msg.itemsList.map { it.dynamicUnpack() }
+        }
+      }
+    }
 
-        LoadResult(stickyMsg, bodyList, children, pendingRootlistUpdates)
+    val (stickyMsg, bodyList) = if (messages.firstOrNull() is ToolbarComponent || messages.firstOrNull() is ToolbarComponentV2) {
+      messages.first() to messages.drop(1)
+    } else {
+      null to messages
+    }
+
+    return LoadResult(stickyMsg, bodyList, children, pendingRootlistUpdates)
+  }
+
+  suspend fun load(
+    loader: suspend SpInternalApi.(String) -> DacResponse,
+    cacheKey: String? = null
+  ) {
+    if (hasLoadedFromNetwork && _state.value is State.Loaded) return
+
+    val fullCacheKey = cacheKey?.let { "${it}_$facet" }
+
+    // 1. Render cached protobuf immediately so Home appears without waiting on Spotify AP auth + network
+    if (fullCacheKey != null && _state.value !is State.Loaded) {
+      val cachedResult = withContext(Dispatchers.Default) {
+        runCatching {
+          val bytes = dacCache.decodeBytes(fullCacheKey) ?: return@runCatching null
+          unpackDacResponse(DacResponse.parseFrom(bytes), collectRootlistUpdates = false)
+        }.getOrNull()
+      }
+      if (cachedResult != null) {
+        unpackedChildrenMap = cachedResult.childrenMap
+        _state.value = State.Loaded(cachedResult.sticky, cachedResult.list)
+      }
+    }
+
+    // 2. Fetch fresh data (seamlessly waits for background session auth if still connecting)
+    try {
+      val freshResult = withContext(Dispatchers.Default) {
+        val response = spInternalApi.loader(facet)
+        if (fullCacheKey != null) {
+          runCatching { dacCache.encode(fullCacheKey, response.toByteArray()) }
+        }
+        unpackDacResponse(response, collectRootlistUpdates = true)
       }
 
-      unpackedChildrenMap = childrenMap
-      if (rootlistUpdates.isNotEmpty()) {
+      unpackedChildrenMap = freshResult.childrenMap
+      if (freshResult.rootlistUpdates.isNotEmpty()) {
         viewModelScope.launch(Dispatchers.IO) {
-          rootlistUpdates.forEach { (uri, image, overwrite) ->
+          freshResult.rootlistUpdates.forEach { (uri, image, overwrite) ->
             updateRootlistImage(uri, image, overwrite)
           }
         }
       }
 
-      State.Loaded(sticky, list)
+      hasLoadedFromNetwork = true
+      _state.value = State.Loaded(freshResult.sticky, freshResult.list)
     } catch (e: Exception) {
       e.printStackTrace()
-      State.Error(e)
+      if (_state.value !is State.Loaded) {
+        _state.value = State.Error(e)
+      }
     }
   }
 
@@ -243,9 +295,13 @@ class DacViewModel @Inject constructor(
     }
   }
 
-  suspend fun reload(loader: suspend SpInternalApi.(String) -> DacResponse) {
+  suspend fun reload(
+    loader: suspend SpInternalApi.(String) -> DacResponse,
+    cacheKey: String? = null
+  ) {
+    hasLoadedFromNetwork = false
     _state.value = State.Loading
-    load(loader)
+    load(loader, cacheKey)
   }
 
   // overwrite will update picture regardless if it already exists (e.g. in the case we get a bigger picture, store that instead)

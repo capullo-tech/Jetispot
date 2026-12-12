@@ -40,13 +40,12 @@ import bruhcollective.itaysonlab.jetispot.ui.screens.config.QualityConfigScreen
 import bruhcollective.itaysonlab.jetispot.ui.screens.config.StorageScreen
 import bruhcollective.itaysonlab.jetispot.ui.screens.dac.DacRendererScreen
 import bruhcollective.itaysonlab.jetispot.ui.screens.dynamic.DynamicSpIdScreen
-import com.google.accompanist.navigation.material.ExperimentalMaterialNavigationApi
-import com.google.accompanist.navigation.material.bottomSheet
+import androidx.compose.material.navigation.bottomSheet
 import soup.compose.material.motion.animation.materialSharedAxisXIn
 import soup.compose.material.motion.animation.materialSharedAxisXOut
 import soup.compose.material.motion.animation.rememberSlideDistance
 
-@OptIn(ExperimentalMaterialNavigationApi::class, ExperimentalAnimationApi::class)
+@OptIn(ExperimentalAnimationApi::class)
 @Composable
 fun AppNavigation(
     navController: NavHostController,
@@ -57,18 +56,25 @@ fun AppNavigation(
     modifier: Modifier
 ) {
     val slideDistance = rememberSlideDistance()
+    val hasStoredCredentials = remember { sessionManager.hasStoredCredentials() }
+    val startDestination = remember(hasStoredCredentials) {
+        if (hasStoredCredentials) Screen.Feed.route else Screen.Authorization.route
+    }
 
     LaunchedEffect(Unit) {
+        if (!hasStoredCredentials) return@LaunchedEffect
         if (sessionManager.isSignedIn()) return@LaunchedEffect
-        authManager.authStored()
-        navController.navigate(if (sessionManager.isSignedIn()) Screen.Feed.route else Screen.Authorization.route) {
-            popUpTo(Screen.NavGraph.route)
+        val result = authManager.authStored()
+        if (result !is SpAuthManager.AuthResult.Success && !sessionManager.isSignedIn()) {
+            navController.navigate(Screen.Authorization.route) {
+                popUpTo(Screen.NavGraph.route)
+            }
         }
     }
 
     NavHost(
         navController = navController,
-        startDestination = Screen.CoreLoading.route,
+        startDestination = startDestination,
         route = Screen.NavGraph.route,
         modifier = modifier,
         enterTransition = {

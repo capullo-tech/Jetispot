@@ -2,17 +2,29 @@ package bruhcollective.itaysonlab.jetispot
 
 import android.app.Application
 import android.os.Build
+import bruhcollective.itaysonlab.jetispot.core.SpAuthManager
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.tencent.mmkv.MMKV
+import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import org.slf4j.impl.HandroidLoggerAdapter
 import java.io.File
+import javax.inject.Inject
 
 @HiltAndroidApp
 class SpApp : Application(), ImageLoaderFactory {
+  @Inject
+  lateinit var authManager: Lazy<SpAuthManager>
+
+  private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
   init {
     HandroidLoggerAdapter.DEBUG = BuildConfig.DEBUG
     HandroidLoggerAdapter.ANDROID_API_LEVEL = Build.VERSION.SDK_INT
@@ -22,6 +34,9 @@ class SpApp : Application(), ImageLoaderFactory {
   override fun onCreate() {
     super.onCreate()
     MMKV.initialize(this, "${filesDir.absolutePath}/spa_meta")
+    appScope.launch {
+      authManager.get().prefetchStoredAuth()
+    }
   }
 
   override fun newImageLoader(): ImageLoader {

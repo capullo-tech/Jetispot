@@ -5,6 +5,9 @@ import bruhcollective.itaysonlab.jetispot.playback.service.refl.SpReflect
 import bruhcollective.itaysonlab.jetispot.playback.sp.LowToHighQualityPicker
 import bruhcollective.itaysonlab.jetispot.playback.sp.SnapcastSinkOutput
 import bruhcollective.itaysonlab.jetispot.proto.AudioNormalization
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import xyz.gianlu.librespot.audio.decoders.AudioQuality
 import xyz.gianlu.librespot.player.Player
 import xyz.gianlu.librespot.player.PlayerConfiguration
@@ -20,6 +23,9 @@ class SpPlayerManager @Inject constructor(
   @Volatile
   private var _player: Player? = null
   private var _playerReflect: SpReflect? = null
+  private val playerLock = Any()
+  @Volatile
+  private var playerReady = CompletableDeferred<Player>()
 
   fun reflect(): SpReflect {
     _player ?: error("Player not yet created!")
@@ -46,46 +52,62 @@ class SpPlayerManager @Inject constructor(
   fun createPlayer() {
     if (_player != null) return
     verifyNotMainThread {
-      snapcastManager.start { _player }
-      _player = Player(PlayerConfiguration.Builder().apply {
-        setOutput(PlayerConfiguration.AudioOutput.CUSTOM)
-        setOutputClass(SnapcastSinkOutput::class.java.name)
+      synchronized(playerLock) {
+        if (_player != null) return@synchronized
+        snapcastManager.start { _player }
+        val created = Player(PlayerConfiguration.Builder().apply {
+          setOutput(PlayerConfiguration.AudioOutput.CUSTOM)
+          setOutputClass(SnapcastSinkOutput::class.java.name)
 
-        val config = configurationManager.syncPlayerConfig()
-        setCrossfadeDuration(config.crossfade)
-        setEnableNormalisation(config.normalization)
-        setAutoplayEnabled(config.autoplay)
-        setPreloadEnabled(config.preload)
+          val config = configurationManager.syncPlayerConfig()
+          setCrossfadeDuration(config.crossfade)
+          setEnableNormalisation(config.normalization)
+          setAutoplayEnabled(config.autoplay)
+          setPreloadEnabled(config.preload)
 
-        setPreferredQualityPicker(LowToHighQualityPicker {
-          protoQualityToLibrespot(configurationManager.syncPlayerConfig().preferredQuality)
-        })
+          setPreferredQualityPicker(LowToHighQualityPicker {
+            protoQualityToLibrespot(configurationManager.syncPlayerConfig().preferredQuality)
+          })
 
-        setPreferredQuality(protoQualityToLibrespot(config.preferredQuality))
+          setPreferredQuality(protoQualityToLibrespot(config.preferredQuality))
 
-        setNormalisationPregain(when (config.normalizationLevel) {
-          AudioNormalization.QUIET -> -5f
-          AudioNormalization.BALANCED -> 3f
-          AudioNormalization.LOUD -> 6f
-          else -> 3f
-        })
+          setNormalisationPregain(when (config.normalizationLevel) {
+            AudioNormalization.QUIET -> -5f
+            AudioNormalization.BALANCED -> 3f
+            AudioNormalization.LOUD -> 6f
+            else -> 3f
+          })
 
-        //setVolumeSteps(100)
-        //setInitialVolume(100)
-      }.build(), sessionManager.session)
-      snapcastManager.attachPlayer(_player!!)
+          //setVolumeSteps(100)
+          //setInitialVolume(100)
+        }.build(), sessionManager.session)
+        _player = created
+        snapcastManager.attachPlayer(created)
+        if (playerReady.isCompleted) {
+          playerReady = CompletableDeferred(created)
+        } else {
+          playerReady.complete(created)
+        }
+      }
     }
   }
 
   fun player(): Player {
-    return _player ?: error("Player not yet created!")
+    _player?.let { return it }
+    if (Looper.getMainLooper() == Looper.myLooper()) {
+      error("Player not yet created!")
+    }
+    return runBlocking { withTimeout(20_000L) { playerReady.await() } }
   }
 
   fun release () = verifyNotMainThread {
-    _player?.close()
-    _player = null
-    _playerReflect = null
-    snapcastManager.stop()
+    synchronized(playerLock) {
+      _player?.close()
+      _player = null
+      _playerReflect = null
+      playerReady = CompletableDeferred()
+      snapcastManager.stop()
+    }
   }
 
   //

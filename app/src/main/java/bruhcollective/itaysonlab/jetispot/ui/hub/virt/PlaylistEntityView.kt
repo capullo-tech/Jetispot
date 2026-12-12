@@ -40,7 +40,7 @@ object PlaylistEntityView {
   )
 
   suspend fun getPlaylistView(id: String, sessionManager: SpSessionManager, spInternalApi: SpInternalApi, spMetadataRequester: SpMetadataRequester, spCollectionManager: SpCollectionManager): ApiPlaylist {
-    val playlist = withContext(Dispatchers.IO) { sessionManager.session.api().getPlaylist(PlaylistId.fromUri("spotify:playlist:$id")) }
+    val playlist = withContext(Dispatchers.IO) { sessionManager.awaitSession().api().getPlaylist(PlaylistId.fromUri("spotify:playlist:$id")) }
     val playlistTracks = playlist.contents.itemsList.distinctBy { it.uri }.filter { it.uri.startsWith("spotify:track:") }
     val playlistOwnerUsername = "spotify:user:${playlist.ownerUsername}"
 

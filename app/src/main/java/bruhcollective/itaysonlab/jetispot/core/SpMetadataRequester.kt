@@ -98,7 +98,7 @@ class SpMetadataRequester @Inject constructor(
         queries: List<ExtendedMetadata.EntityRequest>
     ): UnpackedMetadataResponse {
         return try {
-            UnpackedMetadataResponse(spSessionManager.session.api().getExtendedMetadata(
+            UnpackedMetadataResponse(spSessionManager.awaitSessionBlocking().api().getExtendedMetadata(
                 ExtendedMetadata.BatchedEntityRequest.newBuilder().addAllEntityRequest(queries)
                     .build()
             ).extendedMetadataList.also { saveUris(it) })

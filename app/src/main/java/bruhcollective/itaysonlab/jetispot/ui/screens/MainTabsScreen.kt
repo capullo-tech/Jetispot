@@ -132,7 +132,8 @@ private fun TabContent(tab: Screen) {
             DacRendererScreen(
                 title = "",
                 fullscreen = true,
-                loader = loader
+                loader = loader,
+                cacheKey = "dac_home"
             )
         }
         Screen.Search -> SearchScreen()

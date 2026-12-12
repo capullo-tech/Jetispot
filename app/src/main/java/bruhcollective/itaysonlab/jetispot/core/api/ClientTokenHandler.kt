@@ -14,7 +14,7 @@ class ClientTokenHandler @Inject constructor(
   private var sessionToken: String = ""
 
   fun requestToken() = sessionToken.ifEmpty {
-    (apiMethod.invoke(spSessionManager.session.api()) as ClientToken.ClientTokenResponse).grantedToken.token.also {
+    (apiMethod.invoke(spSessionManager.awaitSessionBlocking().api()) as ClientToken.ClientTokenResponse).grantedToken.token.also {
       sessionToken = it
     }
   }

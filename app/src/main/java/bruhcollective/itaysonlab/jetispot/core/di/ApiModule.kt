@@ -30,8 +30,9 @@ object ApiModule {
   @Singleton
   fun provideOkHttpClient(tokenHandler: ClientTokenHandler, sessionManager: SpSessionManager): OkHttpClient = OkHttpClient.Builder().apply {
     interceptRequest { orig ->
+      val session = sessionManager.awaitSessionBlocking()
       // 1. Authorization (& client token)
-      header("Authorization", "Bearer ${sessionManager.session.tokens().get()}")
+      header("Authorization", "Bearer ${session.tokens().get()}")
       header("client-token", tokenHandler.requestToken())
 
       // 2. Default headers
@@ -45,7 +46,7 @@ object ApiModule {
           addQueryParameter("client-timezone", TimeZone.getDefault().id)
           if (!orig.url.pathSegments.contains("content-filter")) {
             addQueryParameter("platform", "android")
-            addQueryParameter("locale", sessionManager.session.preferredLocale())
+            addQueryParameter("locale", session.preferredLocale())
             addQueryParameter("video", "true")
             addQueryParameter("podcast", "true")
             addQueryParameter("application", "nft")
