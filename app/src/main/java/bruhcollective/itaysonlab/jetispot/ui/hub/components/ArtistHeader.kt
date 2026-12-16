@@ -10,6 +10,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import bruhcollective.itaysonlab.jetispot.core.objs.hub.HubItem
@@ -35,8 +37,10 @@ fun ArtistHeader(
                 Modifier
                     .background(
                         Brush.verticalGradient(
-                            0F to Color.Transparent,
-                            1F to Color.Black,
+                            0f to Color.Black.copy(alpha = 0.55f),
+                            0.35f to Color.Transparent,
+                            0.45f to Color.Transparent,
+                            1f to Color.Black,
                         ),
                     )
                     .fillMaxSize()
@@ -50,6 +54,7 @@ fun ArtistHeader(
                     .align(Alignment.BottomStart)
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 8.dp)
+                    .semantics { heading() }
             )
         }
     }

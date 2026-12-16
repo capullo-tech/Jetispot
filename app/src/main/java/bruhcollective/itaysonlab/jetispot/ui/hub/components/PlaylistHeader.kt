@@ -1,6 +1,7 @@
 package bruhcollective.itaysonlab.jetispot.ui.hub.components
 
 import android.text.method.LinkMovementMethod
+import android.util.TypedValue
 import android.widget.TextView
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
@@ -31,9 +32,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -111,6 +115,8 @@ fun LargePlaylistHeader(
     item: HubItem
 ) {
     val delegate = LocalHubScreenDelegate.current
+    val descriptionColor = MaterialTheme.colorScheme.onSurfaceVariant.toArgb()
+    val linkColor = MaterialTheme.colorScheme.primary.toArgb()
 
     Column {
         Box(
@@ -126,11 +132,16 @@ fun LargePlaylistHeader(
                     .fillMaxSize()
             )
 
+            // Scrim: darkens the top (status bar + back button) and the bottom (title)
+            // so light foreground content stays legible on any cover art.
             Box(
                 Modifier
                     .background(
                         brush = Brush.verticalGradient(
-                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f))
+                            0f to Color.Black.copy(alpha = 0.55f),
+                            0.35f to Color.Transparent,
+                            0.45f to Color.Transparent,
+                            1f to Color.Black.copy(alpha = 0.85f)
                         )
                     )
                     .fillMaxSize()
@@ -138,6 +149,7 @@ fun LargePlaylistHeader(
 
             MediumText(
                 text = item.text?.title!!,
+                color = Color.White,
                 fontSize = 48.sp,
                 lineHeight = 52.sp,
                 maxLines = 2,
@@ -145,19 +157,31 @@ fun LargePlaylistHeader(
                     .align(Alignment.BottomStart)
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 8.dp)
+                    .semantics { heading() }
             )
         }
 
-        if (!item.text?.subtitle.isNullOrEmpty()) {
+        val subtitle = item.text?.subtitle
+        if (!subtitle.isNullOrEmpty()) {
+            val formattedSubtitle = remember(subtitle) {
+                HtmlCompat.fromHtml(subtitle, HtmlCompat.FROM_HTML_MODE_COMPACT)
+            }
             AndroidView(
                 modifier = Modifier
                     .padding(horizontal = 16.dp)
                     .padding(top = 16.dp),
                 factory = { ctx ->
                     TextView(ctx).apply {
-                        text = HtmlCompat.fromHtml(item.text?.subtitle!!, HtmlCompat.FROM_HTML_MODE_COMPACT)
                         movementMethod = LinkMovementMethod.getInstance()
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                        setLineSpacing(0f, 1.25f)
                     }
+                },
+                update = { view ->
+                    // The XML theme is a dark framework theme, so set colors from Compose explicitly.
+                    view.text = formattedSubtitle
+                    view.setTextColor(descriptionColor)
+                    view.setLinkTextColor(linkColor)
                 }
             )
         }

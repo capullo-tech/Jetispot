@@ -1,5 +1,6 @@
 package bruhcollective.itaysonlab.jetispot.ui.screens.hub
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -21,13 +22,19 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import bruhcollective.itaysonlab.jetispot.R
+import bruhcollective.itaysonlab.jetispot.core.objs.hub.HubComponent
 import bruhcollective.itaysonlab.jetispot.core.objs.hub.HubResponse
 import bruhcollective.itaysonlab.jetispot.ui.ext.compositeSurfaceElevation
 import bruhcollective.itaysonlab.jetispot.ui.hub.HubBinder
@@ -36,6 +43,8 @@ import bruhcollective.itaysonlab.jetispot.ui.hub.LocalHubScreenDelegate
 import bruhcollective.itaysonlab.jetispot.ui.navigation.LocalNavigationController
 import bruhcollective.itaysonlab.jetispot.ui.shared.PagingErrorPage
 import bruhcollective.itaysonlab.jetispot.ui.shared.PagingLoadingPage
+import bruhcollective.itaysonlab.jetispot.ui.theme.LightStatusBarIconsEffect
+import bruhcollective.itaysonlab.jetispot.ui.theme.LocalNowPlayingExpanded
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -54,6 +63,22 @@ fun HubScaffold(
 
     when (state) {
         is HubState.Loaded -> {
+            // Large playlist and artist headers draw dark cover art behind the transparent toolbar
+            // and status bar; use light foreground there until content scrolls under the bar.
+            val hasImageHeader = state.data.header?.component == HubComponent.LargePlaylistHeader ||
+                state.data.header?.component == HubComponent.ArtistHeader
+            val overImage by remember(hasImageHeader, toolbarOptions.alwaysVisible, scrollBehavior) {
+                derivedStateOf {
+                    hasImageHeader && !toolbarOptions.alwaysVisible &&
+                        scrollBehavior.state.overlappedFraction <= 0.01f
+                }
+            }
+            val navIconColor by animateColorAsState(
+                if (overImage) Color.White else MaterialTheme.colorScheme.onSurface,
+                label = "hubNavIconColor"
+            )
+            LightStatusBarIconsEffect(overImage && !LocalNowPlayingExpanded.current)
+
             Scaffold(
                 topBar = {
                     if (toolbarOptions.big) {
@@ -63,7 +88,7 @@ fun HubScaffold(
                             },
                             navigationIcon = {
                                 IconButton(onClick = { navController.popBackStack() }) {
-                                    Icon(Icons.Rounded.ArrowBack, null)
+                                    Icon(Icons.Rounded.ArrowBack, contentDescription = stringResource(R.string.navigate_up))
                                 }
                             },
                             colors = TopAppBarDefaults.largeTopAppBarColors(),
@@ -81,11 +106,12 @@ fun HubScaffold(
                             },
                             navigationIcon = {
                                 IconButton(onClick = { navController.popBackStack() }) {
-                                    Icon(Icons.Rounded.ArrowBack, null)
+                                    Icon(Icons.Rounded.ArrowBack, contentDescription = stringResource(R.string.navigate_up))
                                 }
                             },
                             colors = if (toolbarOptions.alwaysVisible) TopAppBarDefaults.topAppBarColors() else TopAppBarDefaults.topAppBarColors(
                                 containerColor = Color.Transparent,
+                                navigationIconContentColor = navIconColor,
                                 scrolledContainerColor = MaterialTheme.colorScheme.compositeSurfaceElevation(
                                     3.dp
                                 )
