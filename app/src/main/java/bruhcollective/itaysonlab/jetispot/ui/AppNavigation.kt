@@ -27,6 +27,7 @@ import androidx.navigation.compose.dialog
 import androidx.navigation.navDeepLink
 import bruhcollective.itaysonlab.jetispot.R
 import bruhcollective.itaysonlab.jetispot.core.SpAuthManager
+import bruhcollective.itaysonlab.jetispot.core.SpPlayerServiceManager
 import bruhcollective.itaysonlab.jetispot.core.SpSessionManager
 import bruhcollective.itaysonlab.jetispot.ui.bottomsheets.jump_to_artist.JumpToArtistBottomSheet
 import bruhcollective.itaysonlab.jetispot.ui.screens.BottomSheet
@@ -51,6 +52,7 @@ fun AppNavigation(
     navController: NavHostController,
     sessionManager: SpSessionManager,
     authManager: SpAuthManager,
+    playerServiceManager: SpPlayerServiceManager,
     selectedTabState: State<Screen>,
     onSelectTab: (Screen) -> Unit,
     modifier: Modifier
@@ -66,6 +68,7 @@ fun AppNavigation(
         if (sessionManager.isSignedIn()) return@LaunchedEffect
         val result = authManager.authStored()
         if (result !is SpAuthManager.AuthResult.Success && !sessionManager.isSignedIn()) {
+            playerServiceManager.onAuthFailed()
             navController.navigate(Screen.Authorization.route) {
                 popUpTo(Screen.NavGraph.route)
             }

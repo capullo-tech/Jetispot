@@ -21,7 +21,8 @@ import javax.inject.Singleton
 class SpAuthManager @Inject constructor(
     private val spSessionManager: SpSessionManager,
     private val spPlayerManager: SpPlayerManager,
-    private val spCollectionManager: SpCollectionManager
+    private val spCollectionManager: SpCollectionManager,
+    private val lastPlaybackStore: LastPlaybackStore,
 ) {
     private val authScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var storedAuthDeferred: Deferred<AuthResult>? = null
@@ -100,5 +101,6 @@ class SpAuthManager @Inject constructor(
         Log.i("SpAuthManager", "resetting session")
         File(spSessionManager.appContext.filesDir, SpSessionManager.SP_CREDENTIALS_FILE).delete()
         runCatching { MMKV.mmkvWithID("dac_cache").clearAll() }
+        runCatching { lastPlaybackStore.clear() }
     }
 }

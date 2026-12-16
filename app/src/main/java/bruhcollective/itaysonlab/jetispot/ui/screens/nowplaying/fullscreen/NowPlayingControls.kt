@@ -62,20 +62,29 @@ fun NowPlayingControls(
 private fun ControlsArtwork(
     viewModel: NowPlayingViewModel,
 ) {
+    val imageUrl = remember(viewModel.currentTrack.value, viewModel.currentQueue.value, viewModel.currentQueuePosition.value) {
+        viewModel.currentQueue.value.getOrNull(viewModel.currentQueuePosition.value)?.let { track ->
+            SpUtils.getImageUrl(track.album.coverGroup.imageList.find { it.size == Metadata.Image.Size.LARGE }?.fileId)
+        } ?: viewModel.currentTrack.value.artworkUri
+    }
+    val artworkBitmap = viewModel.currentTrack.value.artworkCompose
+
     ElevatedCard(modifier = Modifier
         .padding(horizontal = 14.dp)
         .clip(RoundedCornerShape(12.dp))) {
-        PreviewableAsyncImage(
-            imageUrl = remember(viewModel.currentTrack.value, viewModel.currentQueue.value, viewModel.currentQueuePosition.value) {
-                viewModel.currentQueue.value.getOrNull(viewModel.currentQueuePosition.value)?.let { track ->
-                    SpUtils.getImageUrl(track.album.coverGroup.imageList.find { it.size == Metadata.Image.Size.LARGE }?.fileId)
-                }
-            },
-            placeholderType = "track",
-            modifier = Modifier
-                .size(128.dp)
-
-        )
+        if (!imageUrl.isNullOrEmpty()) {
+            PreviewableAsyncImage(
+                imageUrl = imageUrl,
+                placeholderType = "track",
+                modifier = Modifier.size(128.dp)
+            )
+        } else {
+            PreviewableSyncImage(
+                imageBitmap = artworkBitmap,
+                placeholderType = "track",
+                modifier = Modifier.size(128.dp)
+            )
+        }
     }
 }
 

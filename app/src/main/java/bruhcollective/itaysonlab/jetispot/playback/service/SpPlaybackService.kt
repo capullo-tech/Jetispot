@@ -9,6 +9,7 @@ import androidx.media2.session.MediaLibraryService
 import androidx.media2.session.MediaSession
 import androidx.media2.session.SessionResult
 import bruhcollective.itaysonlab.jetispot.MainActivity
+import bruhcollective.itaysonlab.jetispot.core.LastPlaybackStore
 import bruhcollective.itaysonlab.jetispot.core.SpPlayerManager
 import bruhcollective.itaysonlab.jetispot.core.util.Log
 import bruhcollective.itaysonlab.jetispot.playback.service.library.MediaLibraryConnector
@@ -27,10 +28,12 @@ class SpPlaybackService : MediaLibraryService(), CoroutineScope by CoroutineScop
   @Inject lateinit var audioFocusManager: AudioFocusManager
   @Inject lateinit var sessionControllerVerifier: SessionControllerVerifier
   @Inject lateinit var mediaLibraryConnector: MediaLibraryConnector
+  @Inject lateinit var lastPlaybackStore: LastPlaybackStore
 
   private lateinit var mediaLibrarySession: MediaLibrarySession
   private lateinit var playerWrapper: SpPlayerWrapper
   private lateinit var notificationBuilder: PlaybackNotificationBuilder
+  private lateinit var eventsListener: SpServiceEventsListener
 
   private val librarySessionCallback = SessionCallback()
 
@@ -52,6 +55,7 @@ class SpPlaybackService : MediaLibraryService(), CoroutineScope by CoroutineScop
 
   override fun onDestroy() {
     audioFocusManager.abandonFocus()
+    eventsListener.release(spPlayerManager.playerNullable())
     mediaLibrarySession.close()
     super.onDestroy()
   }
@@ -59,13 +63,15 @@ class SpPlaybackService : MediaLibraryService(), CoroutineScope by CoroutineScop
   private fun createSession() {
     audioFocusManager.requestFocus()
     playerWrapper = SpPlayerWrapper(this)
+    eventsListener = SpServiceEventsListener(playerWrapper, lastPlaybackStore)
 
     // Do NOT call player.waitReady() here — playbackExecutor is single-threaded and is
     // also the MediaLibrarySession callback executor. waitReady() blocks until Spotify
     // Connect device registration completes; if the connection_id dealer message races
     // and is dropped, it blocks forever, wedging the MediaController handshake.
     playerWrapper.runOnPlayback {
-      spPlayerManager.player().addEventsListener(SpServiceEventsListener(playerWrapper))
+      runCatching { spPlayerManager.player().addEventsListener(eventsListener) }
+        .onFailure { Log.e("SpPlaybackService", "Failed to attach events listener: ${it.message}") }
     }
 
     val sessionActivity = PendingIntent.getActivity(
@@ -110,16 +116,34 @@ class SpPlaybackService : MediaLibraryService(), CoroutineScope by CoroutineScop
       Log.d("SpPlaybackService","onSetMediaUri $controller $uri $extras")
 
       playerWrapper.runOnPlayback {
-        val playData = extras?.getString("sp_json", null)
+        val playData = extras?.getString(EXTRA_PLAY_JSON, null)
+        // A play command can arrive before the player exists (e.g. resuming right after a cold start)
+        val player = runCatching { spPlayerManager.player() }.getOrElse { th ->
+          Log.e("SpPlaybackService", "Player unavailable for onSetMediaUri($uri): ${th.message}")
+          return@runOnPlayback
+        }
 
         if (playData != null) {
           spPlayerManager.reflect().playUsingData(playData)
         } else if (uri.toString().startsWith("spotify:")) {
-          spPlayerManager.player().load(uri.toString(), true, false)
+          player.load(uri.toString(), true, false)
+        }
+
+        // Skips requested while the resumed session was not loaded yet, applied once it is
+        when (extras?.getString(EXTRA_THEN, null)) {
+          THEN_SKIP_NEXT -> player.next()
+          THEN_SKIP_PREVIOUS -> player.previous()
         }
       }
 
       return SessionResult.RESULT_SUCCESS
     }
+  }
+
+  companion object {
+    const val EXTRA_PLAY_JSON = "sp_json"
+    const val EXTRA_THEN = "sp_then"
+    const val THEN_SKIP_NEXT = "skip_next"
+    const val THEN_SKIP_PREVIOUS = "skip_previous"
   }
 }

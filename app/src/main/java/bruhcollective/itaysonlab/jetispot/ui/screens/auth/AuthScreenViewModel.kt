@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import bruhcollective.itaysonlab.jetispot.core.SpAuthManager
 import bruhcollective.itaysonlab.jetispot.core.SpConfigurationManager
+import bruhcollective.itaysonlab.jetispot.core.SpPlayerServiceManager
 import bruhcollective.itaysonlab.jetispot.core.SpSessionManager
 import bruhcollective.itaysonlab.jetispot.proto.AppConfig
 import bruhcollective.itaysonlab.jetispot.proto.AudioQuality
@@ -25,6 +26,7 @@ class AuthScreenViewModel @Inject constructor(
     private val spSessionManager: SpSessionManager,
     private val spConfigurationManager: SpConfigurationManager,
     private val espotiNsdManager: EspotiNsdManager,
+    private val playerServiceManager: SpPlayerServiceManager,
 ) : ViewModel() {
     private val _isAuthInProgress = mutableStateOf(true)
     val isAuthInProgress: State<Boolean> = _isAuthInProgress
@@ -57,6 +59,7 @@ class AuthScreenViewModel @Inject constructor(
 
     fun onAuthSuccess(navController: NavigationController) {
         navController.navigateAndClearStack(Screen.Feed)
+        playerServiceManager.restoreLastPlayback()
         upgradeAudioQualityIfPremium()
     }
 

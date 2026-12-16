@@ -34,6 +34,7 @@ import bruhcollective.itaysonlab.jetispot.R
 import bruhcollective.itaysonlab.jetispot.core.SpPlayerServiceManager
 import bruhcollective.itaysonlab.jetispot.ui.shared.MarqueeText
 import bruhcollective.itaysonlab.jetispot.ui.shared.PlayPauseButton
+import bruhcollective.itaysonlab.jetispot.ui.shared.PreviewableAsyncImage
 import bruhcollective.itaysonlab.jetispot.ui.shared.PreviewableSyncImage
 
 @Composable
@@ -62,14 +63,32 @@ fun NowPlayingMiniplayer(
                         .fillMaxHeight()
                         .padding(horizontal = 16.dp)
                 ) {
-                    PreviewableSyncImage(
-                        viewModel.currentTrack.value.artworkCompose,
-                        placeholderType = "track",
-                        modifier = Modifier
-                            .size(48.dp)
-                            .align(Alignment.CenterVertically)
-                            .clip(RoundedCornerShape(8.dp))
-                    )
+                    val artworkModifier = Modifier
+                        .size(48.dp)
+                        .align(Alignment.CenterVertically)
+                        .clip(RoundedCornerShape(8.dp))
+                    val artworkBitmap = viewModel.currentTrack.value.artworkCompose
+                    val artworkUri = viewModel.currentTrack.value.artworkUri
+                    if (artworkBitmap != null) {
+                        PreviewableSyncImage(
+                            artworkBitmap,
+                            placeholderType = "track",
+                            modifier = artworkModifier
+                        )
+                    } else if (!artworkUri.isNullOrEmpty()) {
+                        PreviewableAsyncImage(
+                            imageUrl = artworkUri,
+                            placeholderType = "track",
+                            size = 48.dp,
+                            modifier = artworkModifier
+                        )
+                    } else {
+                        PreviewableSyncImage(
+                            null,
+                            placeholderType = "track",
+                            modifier = artworkModifier
+                        )
+                    }
 
                     Column(
                         Modifier
