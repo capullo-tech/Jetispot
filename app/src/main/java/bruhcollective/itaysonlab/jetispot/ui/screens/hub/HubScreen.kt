@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -17,6 +18,7 @@ import androidx.lifecycle.ViewModel
 import bruhcollective.itaysonlab.jetispot.core.SpPlayerServiceManager
 import bruhcollective.itaysonlab.jetispot.core.api.SpInternalApi
 import bruhcollective.itaysonlab.jetispot.core.collection.SpCollectionManager
+import bruhcollective.itaysonlab.jetispot.core.objs.hub.HubComponent
 import bruhcollective.itaysonlab.jetispot.core.objs.hub.HubResponse
 import bruhcollective.itaysonlab.jetispot.core.objs.hub.isGrid
 import bruhcollective.itaysonlab.jetispot.core.objs.player.PlayFromContextData
@@ -25,6 +27,8 @@ import bruhcollective.itaysonlab.jetispot.ui.hub.HubScreenDelegate
 import bruhcollective.itaysonlab.jetispot.ui.hub.LocalHubScreenDelegate
 import bruhcollective.itaysonlab.jetispot.ui.shared.PagingErrorPage
 import bruhcollective.itaysonlab.jetispot.ui.shared.PagingLoadingPage
+import bruhcollective.itaysonlab.jetispot.ui.theme.LightStatusBarIconsEffect
+import bruhcollective.itaysonlab.jetispot.ui.theme.LocalNowPlayingExpanded
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -45,10 +49,20 @@ fun HubScreen(
     viewModel.load(onAppBarTitleChange, loader)
   }
 
-  when (viewModel.state) {
+  when (val currentState = viewModel.state) {
     is HubScreenViewModel.State.Loaded -> {
+      val gridState = rememberLazyGridState()
+      val hasImageHeader = !statusBarPadding && currentState.data.header?.component == HubComponent.ArtistHeader
+      val overImage by remember(hasImageHeader, gridState) {
+        derivedStateOf {
+          hasImageHeader && gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset < 60
+        }
+      }
+      LightStatusBarIconsEffect(overImage && !LocalNowPlayingExpanded.current)
+
       CompositionLocalProvider(LocalHubScreenDelegate provides viewModel) {
         LazyVerticalGrid(
+          state = gridState,
           contentPadding = PaddingValues(if (needContentPadding) 16.dp else 0.dp),
           verticalArrangement = Arrangement.spacedBy(if (needContentPadding) 8.dp else 0.dp),
           horizontalArrangement = Arrangement.spacedBy(if (needContentPadding) 8.dp else 0.dp),
@@ -57,7 +71,7 @@ fun HubScreen(
             .fillMaxSize()
             .statusBarsPadding() else Modifier.fillMaxSize()
         ) {
-          (viewModel.state as HubScreenViewModel.State.Loaded).data.apply {
+          currentState.data.apply {
             if (header != null) {
               item(
                 key = header.id,

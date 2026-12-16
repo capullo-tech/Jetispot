@@ -41,6 +41,7 @@ import bruhcollective.itaysonlab.jetispot.ui.navigation.NavigationController
 import bruhcollective.itaysonlab.jetispot.ui.screens.Screen
 import bruhcollective.itaysonlab.jetispot.ui.screens.nowplaying.NowPlayingScreen
 import bruhcollective.itaysonlab.jetispot.ui.theme.ApplicationTheme
+import bruhcollective.itaysonlab.jetispot.ui.theme.LocalNowPlayingExpanded
 import androidx.compose.material.navigation.ModalBottomSheetLayout
 import androidx.compose.material.navigation.rememberBottomSheetNavigator
 import dagger.hilt.android.AndroidEntryPoint
@@ -191,7 +192,14 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                CompositionLocalProvider(LocalNavigationController provides lambdaNavController) {
+                val nowPlayingExpanded by remember {
+                    derivedStateOf { bsOffset() > 0.5f }
+                }
+
+                CompositionLocalProvider(
+                    LocalNavigationController provides lambdaNavController,
+                    LocalNowPlayingExpanded provides nowPlayingExpanded
+                ) {
                     ModalBottomSheetLayout(bottomSheetNavigator = bottomSheetNavigator) {
                         Scaffold(
                             bottomBar = {

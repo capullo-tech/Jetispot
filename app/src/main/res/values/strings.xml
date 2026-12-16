@@ -173,7 +173,8 @@
     <string name="playing_src_search">playing from search</string>
     <string name="songs">songs</string>
     <string name="songs_by">%d songs by %s</string>
-    <string name="likes_dot">"%d likes • %s"</string>
+    <string name="likes_dot">"%1$,d likes • %2$s"</string>
+    <string name="navigate_up">Navigate up</string>
     <string name="no_lyrics">Ups, seems like this song have no lyrics…</string>
     <string name="language">Language</string>
     <string name="plan_overview_fallback_plan">Seems like you don\'t have an Spotify Premium account.</string>

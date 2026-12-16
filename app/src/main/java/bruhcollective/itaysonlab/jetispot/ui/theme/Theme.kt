@@ -9,14 +9,14 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 
-private tailrec fun Context.findWindow(): Window? =
+internal tailrec fun Context.findWindow(): Window? =
   when (this) {
     is Activity -> window
     is ContextWrapper -> baseContext.findWindow()
@@ -30,11 +30,14 @@ fun ApplicationTheme(
 ) {
   val view = LocalView.current
   if (!view.isInEditMode) {
-    SideEffect {
-      val window = view.context.findWindow() ?: return@SideEffect
-      val controller = WindowCompat.getInsetsController(window, view)
-      controller.isAppearanceLightStatusBars = !darkTheme
-      controller.isAppearanceLightNavigationBars = !darkTheme
+    DisposableEffect(view, darkTheme) {
+      val window = view.context.findWindow()
+      if (window != null) {
+        val controller = WindowCompat.getInsetsController(window, view)
+        controller.isAppearanceLightStatusBars = !darkTheme
+        controller.isAppearanceLightNavigationBars = !darkTheme
+      }
+      onDispose {}
     }
   }
 
