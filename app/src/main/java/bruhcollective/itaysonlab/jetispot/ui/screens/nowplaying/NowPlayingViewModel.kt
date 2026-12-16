@@ -52,7 +52,8 @@ class NowPlayingViewModel @Inject constructor(
   private val imageCache = LruCache<String, Color>(10)
   private var imageColorTask: Job? = null
 
-  private fun getCurrentTrackAsMetadata() = currentQueue.value[currentQueuePosition.value]
+  private fun getCurrentTrackAsMetadata(): Metadata.Track? =
+    currentQueue.value.getOrNull(currentQueuePosition.value)
 
   fun skipPrevious() = spPlayerServiceManager.skipPrevious()
   fun togglePlayPause() = spPlayerServiceManager.playPause()
@@ -66,10 +67,11 @@ class NowPlayingViewModel @Inject constructor(
   }
   @OptIn(ExperimentalMaterialApi::class)
   fun navigateToArtist(scope: CoroutineScope, sheetState: BottomSheetState, navigationController: NavigationController) {
+    val track = getCurrentTrackAsMetadata() ?: return
     scope.launch { sheetState.collapse() }
     navigationController.navigate(
       BottomSheet.JumpToArtist, mapOf(
-        "artistIdsAndRoles" to getCurrentTrackAsMetadata().artistWithRoleList.joinToString("|") { Utils.bytesToHex(it.toByteString()) }
+        "artistIdsAndRoles" to track.artistWithRoleList.joinToString("|") { Utils.bytesToHex(it.toByteString()) }
       )
     )
   }
@@ -83,16 +85,16 @@ class NowPlayingViewModel @Inject constructor(
   }
 
   override fun onTrackIndexChanged(new: Int) {
-    if (currentQueue.value.isEmpty()) return
+    val track = currentQueue.value.getOrNull(new) ?: return
     uiOnTrackIndexChanged.invoke(new)
 
-    spLyricsController.setSong(currentQueue.value[new])
+    spLyricsController.setSong(track)
 
     imageColorTask?.cancel()
     imageColorTask = launch(Dispatchers.IO) {
       currentBgColor.value = calculateDominantColor(
         spPartnersApi,
-        SpUtils.getImageUrl(currentQueue.value[new].album.coverGroup.imageList.find { it.size == Metadata.Image.Size.LARGE }?.fileId)
+        SpUtils.getImageUrl(track.album.coverGroup.imageList.find { it.size == Metadata.Image.Size.LARGE }?.fileId)
           ?: return@launch,
         false
       ).blendWith(Color.Black, 0.1f)

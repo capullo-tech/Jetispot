@@ -66,11 +66,9 @@ private fun ControlsArtwork(
         .padding(horizontal = 14.dp)
         .clip(RoundedCornerShape(12.dp))) {
         PreviewableAsyncImage(
-            imageUrl = remember(viewModel.currentTrack.value) {
-                if (viewModel.currentQueue.value.isNotEmpty()) {
-                    SpUtils.getImageUrl(viewModel.currentQueue.value[viewModel.currentQueuePosition.value].album.coverGroup.imageList.find { it.size == Metadata.Image.Size.LARGE }?.fileId)
-                } else {
-                    null
+            imageUrl = remember(viewModel.currentTrack.value, viewModel.currentQueue.value, viewModel.currentQueuePosition.value) {
+                viewModel.currentQueue.value.getOrNull(viewModel.currentQueuePosition.value)?.let { track ->
+                    SpUtils.getImageUrl(track.album.coverGroup.imageList.find { it.size == Metadata.Image.Size.LARGE }?.fileId)
                 }
             },
             placeholderType = "track",
