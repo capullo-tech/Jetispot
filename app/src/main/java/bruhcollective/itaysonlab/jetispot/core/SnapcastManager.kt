@@ -127,7 +127,7 @@ class SnapcastManager @Inject constructor(
                         controlCallback = controlCallback,
                     ),
                 ),
-            )
+            ).copy(bufferMs = SERVER_BUFFER_MS)
 
             val newServer = SnapcastServer(serverConfig)
             newServer.start()
@@ -350,7 +350,13 @@ class SnapcastManager @Inject constructor(
         const val DEFAULT_STREAM_PORT = 1704
         const val DEFAULT_CONTROL_PORT = 1705
         const val DEFAULT_HTTP_PORT = 1780
-        const val RING_BUFFER_MS = 1000
+        // Keep the in-process JNI ring buffer at JniPcmStream's minimum floor (8 x 20ms chunks):
+        // librespot already buffers decoded/CDN audio upstream, and any bytes sitting here drain
+        // at 1x real-time on pause/seek.
+        const val RING_BUFFER_MS = 160
+        // Lower than Snapcast's 1000ms default so pause/seek feels responsive while staying safely
+        // above Android AAudio/Bluetooth output latency (~200-300ms) and LAN multi-room jitter.
+        const val SERVER_BUFFER_MS = 400
 
         private const val ERROR_METHOD_NOT_FOUND = -32601
         private const val ERROR_INVALID_PARAMS = -32602
