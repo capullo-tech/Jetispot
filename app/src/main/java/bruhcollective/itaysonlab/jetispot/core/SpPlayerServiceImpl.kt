@@ -107,8 +107,11 @@ class SpPlayerServiceImpl(
 
   override fun onCurrentMediaItemChanged(controller: MediaController, item: MediaItem?) {
     manager.currentTrack.value = MediaItemWrapper(item)
-    manager.currentQueuePosition.value = controller.currentMediaItemIndex
-    manager.runExtra { it.onTrackIndexChanged(manager.currentQueuePosition.value) }
+    val index = controller.currentMediaItemIndex
+    manager.currentQueuePosition.value = index
+    if (index in manager.currentQueue.value.indices) {
+      manager.runExtra { it.onTrackIndexChanged(index) }
+    }
     if (uiActive) {
       updateProgress(controller.currentPosition, force = true)
     }
@@ -147,11 +150,28 @@ class SpPlayerServiceImpl(
         })
       }
 
-      manager.currentQueue.value =
+      val resolvedQueue =
         list.map { meta.tracks[it.metadata?.getString(MediaMetadata.METADATA_KEY_MEDIA_URI) ?: ""] }
           .map { it ?: Metadata.Track.getDefaultInstance() }
-      manager.currentQueuePosition.value = controller.currentMediaItemIndex
-      manager.runExtra { it.onTrackIndexChanged(manager.currentQueuePosition.value) }
+
+      withContext(Dispatchers.Main) {
+        manager.currentQueue.value = resolvedQueue
+        val rawIndex = controller.currentMediaItemIndex
+        val validIndex = if (rawIndex in resolvedQueue.indices) {
+          rawIndex
+        } else {
+          val currentUri = controller.currentMediaItem?.metadata?.getString(MediaMetadata.METADATA_KEY_MEDIA_URI)
+          if (currentUri != null) {
+            list.indexOfFirst { it.metadata?.getString(MediaMetadata.METADATA_KEY_MEDIA_URI) == currentUri }
+          } else {
+            -1
+          }
+        }
+        manager.currentQueuePosition.value = validIndex
+        if (validIndex in resolvedQueue.indices) {
+          manager.runExtra { it.onTrackIndexChanged(validIndex) }
+        }
+      }
     }
   }
 

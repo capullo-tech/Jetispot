@@ -72,7 +72,7 @@ class SnapcastManager @Inject constructor(
         override fun onPlaybackHaltStateChanged(player: Player, halted: Boolean, trackTime: Long) = Unit
         override fun onInactiveSession(player: Player, timeout: Boolean) = pushProperties()
         override fun onVolumeChanged(player: Player, volume: Float) = Unit
-        override fun onPanicState(player: Player) = Unit
+        override fun onPanicState(player: Player) = pushProperties()
         override fun onStartedLoading(player: Player) = Unit
         override fun onFinishedLoading(player: Player) = pushProperties()
     }

@@ -39,12 +39,12 @@ class SpPlayerWrapper(
     callbacks.forEach { it.second.execute { func(it.first) } }
   }
 
-  private fun getCurrentTrack(): ContextTrackOuterClass.ContextTrack = player.tracks(false).current
+  private fun getCurrentTrack(): ContextTrackOuterClass.ContextTrack? = player.tracks(false).current
   private fun getQueue(): List<ContextTrackOuterClass.ContextTrack> = mutableListOf<ContextTrackOuterClass.ContextTrack>().also {
     if (!playerAvailable) return@also
     val pt = player.tracks(true)
     it.addAll(pt.previous)
-    it.add(pt.current)
+    pt.current?.let { current -> it.add(current) }
     it.addAll(pt.next)
   }
 
@@ -129,9 +129,19 @@ class SpPlayerWrapper(
   override fun getRepeatMode() = if (playerAvailable) reflect.getRepeatMode() else REPEAT_MODE_NONE
   override fun getShuffleMode() = if (playerAvailable) reflect.getShuffleMode() else SHUFFLE_MODE_NONE
   override fun getCurrentMediaItem() = state.currentMediaItem
-  override fun getCurrentMediaItemIndex() = if (playerAvailable) getQueue().indexOf(getCurrentTrack()) else 0
-  override fun getPreviousMediaItemIndex() = if (playerAvailable) currentMediaItemIndex - 1 else 0
-  override fun getNextMediaItemIndex() = if (playerAvailable) currentMediaItemIndex + 1 else 0
+  override fun getCurrentMediaItemIndex(): Int {
+    if (!playerAvailable) return INVALID_ITEM_INDEX
+    val pt = player.tracks(false)
+    return if (pt.current != null) pt.previous.size else INVALID_ITEM_INDEX
+  }
+  override fun getPreviousMediaItemIndex(): Int {
+    val idx = currentMediaItemIndex
+    return if (idx > 0) idx - 1 else INVALID_ITEM_INDEX
+  }
+  override fun getNextMediaItemIndex(): Int {
+    val idx = currentMediaItemIndex
+    return if (idx >= 0) idx + 1 else INVALID_ITEM_INDEX
+  }
 
   @SuppressLint("RestrictedApi")
   private fun createListenableFuture(action: suspend () -> Unit) = playbackScope.future {

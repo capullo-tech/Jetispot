@@ -111,8 +111,11 @@ class SpServiceEventsListener(
     player.setBufferingState(if (halted) SessionPlayer.BUFFERING_STATE_BUFFERING_AND_STARVED else SessionPlayer.BUFFERING_STATE_COMPLETE)
   }
 
-  override fun onInactiveSession(p0: Player, p1: Boolean) {
-
+  override fun onInactiveSession(p0: Player, timeout: Boolean) {
+    player.audioFocus.abandonFocus()
+    if (player.state.playbackState == SessionPlayer.PLAYER_STATE_PLAYING) {
+      setPlaybackState(SessionPlayer.PLAYER_STATE_PAUSED)
+    }
   }
 
   override fun onVolumeChanged(p0: Player, p1: Float) {
@@ -120,7 +123,10 @@ class SpServiceEventsListener(
   }
 
   override fun onPanicState(p0: Player) {
-
+    player.state.pendingSeekPosition = SessionPlayer.UNKNOWN_TIME
+    player.audioFocus.abandonFocus()
+    player.setBufferingState(SessionPlayer.BUFFERING_STATE_UNKNOWN)
+    setPlaybackState(SessionPlayer.PLAYER_STATE_IDLE)
   }
 
   override fun onStartedLoading(p0: Player) {
@@ -136,7 +142,7 @@ class SpServiceEventsListener(
   ) {
     Log.d("SpService", "onQueueChanged")
 
-    val queueX = queue.map { MediaItem.Builder().apply {
+    val queueX = queue.filterNotNull().map { MediaItem.Builder().apply {
       setMetadata(MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_MEDIA_ID, Utils.bytesToHex(it.gid)).putString(MediaMetadata.METADATA_KEY_MEDIA_URI, it.uri).build())
     }.build() }
 
