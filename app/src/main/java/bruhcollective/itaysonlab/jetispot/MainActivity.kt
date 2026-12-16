@@ -101,6 +101,10 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
 
+        if (sessionManager.hasStoredCredentials()) {
+            playerServiceManager.restoreLastPlayback()
+        }
+
         setContent {
             ApplicationTheme {
                 val backPressedDispatcherOwner = LocalOnBackPressedDispatcherOwner.current
@@ -135,8 +139,12 @@ class MainActivity : ComponentActivity() {
                 val navBarHeightDp =
                     WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
+                val navBackStackEntry by navController.currentBackStackEntryAsState()
+                val currentRoute = navBackStackEntry?.destination?.route
+                val hidePlayerForRoute = currentRoute == Screen.Authorization.route || currentRoute == Screen.CoreLoading.route
+
                 val bsVisible =
-                    playerServiceManager.playbackState.value != SpPlayerServiceManager.PlaybackState.Idle
+                    !hidePlayerForRoute && playerServiceManager.playbackState.value != SpPlayerServiceManager.PlaybackState.Idle
                 val bsPeek by animateDpAsState(
                     if (bsVisible) 80.dp + 72.dp + navBarHeightDp else 0.dp, label = ""
                 )
@@ -233,6 +241,7 @@ class MainActivity : ComponentActivity() {
                                     navController = navController,
                                     sessionManager = sessionManager,
                                     authManager = authManager,
+                                    playerServiceManager = playerServiceManager,
                                     selectedTabState = selectedTabState,
                                     onSelectTab = onSelectTab,
                                     modifier = Modifier

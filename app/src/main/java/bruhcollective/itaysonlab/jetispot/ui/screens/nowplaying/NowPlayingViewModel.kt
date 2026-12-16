@@ -85,6 +85,7 @@ class NowPlayingViewModel @Inject constructor(
   }
 
   override fun onTrackIndexChanged(new: Int) {
+    // The index and the queue are updated separately, so they can briefly disagree
     val track = currentQueue.value.getOrNull(new) ?: return
     uiOnTrackIndexChanged.invoke(new)
 
@@ -108,8 +109,8 @@ class NowPlayingViewModel @Inject constructor(
   fun getHeaderTitle(): Int {
     if (currentContextUri.value == "") return R.string.playing_src_unknown
     var uriSeparated = currentContextUri.value.split(":").drop(1)
-    if (uriSeparated[0] == "user") uriSeparated = uriSeparated.drop(2)
-    return when (uriSeparated[0]) {
+    if (uriSeparated.firstOrNull() == "user") uriSeparated = uriSeparated.drop(2)
+    return when (uriSeparated.firstOrNull()) {
       "collection" -> R.string.playing_src_library
       "playlist" -> R.string.playing_src_playlist
       "album" -> R.string.playing_src_album

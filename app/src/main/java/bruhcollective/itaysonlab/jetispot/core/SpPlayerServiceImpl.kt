@@ -2,6 +2,7 @@ package bruhcollective.itaysonlab.jetispot.core
 
 import android.content.ComponentName
 import android.content.Context
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.media2.common.MediaItem
 import androidx.media2.common.MediaMetadata
@@ -24,7 +25,8 @@ class SpPlayerServiceImpl(
   private val manager: SpPlayerServiceManager,
 ) : MediaController.ControllerCallback(), CoroutineScope by MainScope() {
   private var mediaController: MediaController? = null
-  private var svcInit: (MediaController.() -> Unit)? = null
+  private val pendingServiceInits = mutableListOf<MediaController.() -> Unit>()
+  private var controllerConnectingSince: Long = 0L
   private var timer: Job = Job().apply { cancel() }
   private var queueMetaTask: Job? = null
   private var uiActive: Boolean = false
@@ -55,11 +57,13 @@ class SpPlayerServiceImpl(
   }
 
   override fun onConnected(controller: MediaController, allowedCommands: SessionCommandGroup) {
-    svcInit?.let {
-      controller.it()
-      svcInit = null
+    controllerConnectingSince = 0L
+    if (pendingServiceInits.isNotEmpty()) {
+      val queued = pendingServiceInits.toList()
+      pendingServiceInits.clear()
+      queued.forEach { controller.it() }
     }
-    if (uiActive && manager.playbackState.value != SpPlayerServiceManager.PlaybackState.Idle) {
+    if (uiActive && manager.playbackState.value != SpPlayerServiceManager.PlaybackState.Idle && !manager.isResumeInFlight) {
       updateProgress(controller.currentPosition, force = true)
     }
     manageTimer()
@@ -67,6 +71,8 @@ class SpPlayerServiceImpl(
 
   override fun onDisconnected(controller: MediaController) {
     mediaController = null
+    controllerConnectingSince = 0L
+    pendingServiceInits.clear()
     lastReportedPositionMs = -1L
     lastReportedDurationMs = -1L
     manager.reset()
@@ -77,12 +83,18 @@ class SpPlayerServiceImpl(
     val mc = mediaController
     if (mc != null) {
       if (!mc.isConnected) {
+        val elapsed = SystemClock.elapsedRealtime() - controllerConnectingSince
+        if (controllerConnectingSince != 0L && elapsed < CONTROLLER_CONNECT_TIMEOUT_MS) {
+          if (init != null) pendingServiceInits.add(init)
+          return mc
+        }
         Log.w(
           "Jetispot:Service",
-          "MC created, but not connected -> should be a deadlock, report if you see this!"
+          "MC created, but not connected after ${elapsed}ms -> rebuilding MediaController"
         )
         mc.close()
         mediaController = null
+        controllerConnectingSince = 0L
         return awaitService(init)
       } else {
         mc.also {
@@ -91,7 +103,8 @@ class SpPlayerServiceImpl(
       }
       return mc
     } else {
-      svcInit = init
+      if (init != null) pendingServiceInits.add(init)
+      controllerConnectingSince = SystemClock.elapsedRealtime().coerceAtLeast(1L)
       mediaController = MediaController.Builder(context)
         .setSessionToken(
           SessionToken(
@@ -106,6 +119,9 @@ class SpPlayerServiceImpl(
   }
 
   override fun onCurrentMediaItemChanged(controller: MediaController, item: MediaItem?) {
+    // Keep showing the restored track until the resumed session has loaded it
+    if (item == null && manager.isResumeInFlight) return
+    if (item != null) manager.onPlayerReportedTrack()
     manager.currentTrack.value = MediaItemWrapper(item)
     val index = controller.currentMediaItemIndex
     manager.currentQueuePosition.value = index
@@ -118,6 +134,12 @@ class SpPlayerServiceImpl(
   }
 
   override fun onPlayerStateChanged(controller: MediaController, state: Int) {
+    if (state == SessionPlayer.PLAYER_STATE_PLAYING) {
+      manager.onPlayerStartedPlaying()
+    } else if (manager.isResumeInFlight && state != SessionPlayer.PLAYER_STATE_PAUSED) {
+      // Not loaded yet: the restored track stays visible (as paused) until it is
+      return
+    }
     manager.playbackState.value = when (state) {
       SessionPlayer.PLAYER_STATE_PLAYING -> SpPlayerServiceManager.PlaybackState.Playing
       SessionPlayer.PLAYER_STATE_PAUSED -> SpPlayerServiceManager.PlaybackState.Paused
@@ -155,6 +177,7 @@ class SpPlayerServiceImpl(
           .map { it ?: Metadata.Track.getDefaultInstance() }
 
       withContext(Dispatchers.Main) {
+        manager.queueIsRestoredStub = false
         manager.currentQueue.value = resolvedQueue
         val rawIndex = controller.currentMediaItemIndex
         val validIndex = if (rawIndex in resolvedQueue.indices) {
@@ -180,6 +203,8 @@ class SpPlayerServiceImpl(
   }
 
   private fun updateProgress(position: Long, force: Boolean = false) {
+    // While the resumed session loads, the player reports 0 instead of the position it will start from
+    if (manager.isResumeInFlight) return
     val duration = manager.currentTrack.value.duration
     // MediaController extrapolates position from the last report without an upper bound
     val p = if (duration > 0L) position.coerceIn(0L, duration) else position.coerceAtLeast(0L)
@@ -214,5 +239,6 @@ class SpPlayerServiceImpl(
 
   companion object {
     private const val PROGRESS_POLL_INTERVAL_MS = 500L
+    private const val CONTROLLER_CONNECT_TIMEOUT_MS = 10_000L
   }
 }

@@ -50,3 +50,7 @@ var MediaMetadata.Builder.artBitmap: Bitmap?
     get() = throwOnlyWrite()
     set(value) { putBitmap(MediaMetadata.METADATA_KEY_ART, value) }
 
+var MediaMetadata.Builder.artUri: String?
+    get() = throwOnlyWrite()
+    set(value) { putText(MediaMetadata.METADATA_KEY_ART_URI, value) }
+

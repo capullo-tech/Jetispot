@@ -26,7 +26,8 @@ class PfcContextData (
 @JsonClass(generateAdapter = true)
 class PfcOptions (
   val skip_to: PfcOptSkipTo? = null,
-  val player_options_override: PfcStateOptions? = null
+  val player_options_override: PfcStateOptions? = null,
+  val seek_to: Long? = null,
 )
 
 @JsonClass(generateAdapter = true)
@@ -47,5 +48,8 @@ class PfcState (
 
 @JsonClass(generateAdapter = true)
 class PfcStateOptions (
-  val shuffling_context: Boolean = false
+  val shuffling_context: Boolean = false,
+  // null leaves the player's current repeat mode untouched
+  val repeating_context: Boolean? = null,
+  val repeating_track: Boolean? = null,
 )

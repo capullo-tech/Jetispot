@@ -5,17 +5,62 @@ import android.os.SystemClock
 import androidx.media2.common.MediaItem
 import androidx.media2.common.MediaMetadata
 import androidx.media2.common.SessionPlayer
+import bruhcollective.itaysonlab.jetispot.core.LastPlaybackStore
 import bruhcollective.itaysonlab.jetispot.core.util.Log
 import bruhcollective.itaysonlab.jetispot.playback.helpers.*
 import com.spotify.context.ContextTrackOuterClass
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 import xyz.gianlu.librespot.audio.MetadataWrapper
 import xyz.gianlu.librespot.common.Utils
+import xyz.gianlu.librespot.core.TimeProvider
+import xyz.gianlu.librespot.metadata.EpisodeId
 import xyz.gianlu.librespot.metadata.PlayableId
+import xyz.gianlu.librespot.metadata.TrackId
 import xyz.gianlu.librespot.player.Player
 
 class SpServiceEventsListener(
-  val player: SpPlayerWrapper
+  val player: SpPlayerWrapper,
+  private val lastPlaybackStore: LastPlaybackStore,
 ) : Player.EventsListener {
+  private val persistScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+  private var progressPersistJob: Job? = null
+
+  fun release(p0: Player?) {
+    progressPersistJob?.cancel()
+    p0?.let { persistProgress(it) }
+    persistScope.cancel()
+  }
+
+  private fun persistProgress(p0: Player, positionMs: Long = p0.time().toLong()) {
+    val options = p0.stateWrapper.state.options
+    lastPlaybackStore.saveProgress(positionMs, options.shufflingContext, options.repeatingContext, options.repeatingTrack)
+  }
+
+  /** Keeps the saved position fresh while playing, so resuming after the process was killed lands close by. */
+  private fun startPersistingProgress(p0: Player) {
+    if (progressPersistJob?.isActive == true) return
+    progressPersistJob = persistScope.launch {
+      while (isActive) {
+        delay(PERSIST_INTERVAL_MS)
+        val time = p0.time()
+        if (time >= 0) persistProgress(p0, time.toLong())
+      }
+    }
+  }
+
+  private fun stopPersistingProgress() {
+    progressPersistJob?.cancel()
+    progressPersistJob = null
+  }
+
   override fun onContextChanged(p0: Player, p1: String) {
     Log.e("SpService", "onContextChanged => $p1")
     /* player.state.currentContextMetadata = MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_MEDIA_URI, p1).build()
@@ -27,6 +72,7 @@ class SpServiceEventsListener(
   override fun onContextDescriptionChanged(p0: Player, description: String?) {
     Log.e("SpService", "onContextDescriptionChanged => $description")
     player.state.currentContextMetadata = MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_MEDIA_URI, p0.stateWrapper.contextUri).putString(MediaMetadata.METADATA_KEY_TITLE, description).build()
+    p0.stateWrapper.contextUri.takeIf { !it.isNullOrEmpty() }?.let { lastPlaybackStore.saveContextDescription(it, description.orEmpty()) }
     player.runOnListeners {
       it.onPlaylistMetadataChanged(player, player.state.currentContextMetadata)
     }
@@ -43,12 +89,16 @@ class SpServiceEventsListener(
     player.state.pendingSeekPosition = SessionPlayer.UNKNOWN_TIME
     if (p0.stateWrapper.state.isPlaying) return
 
+    stopPersistingProgress()
+    lastPlaybackStore.savePosition(0L)
     setPlaybackState(SessionPlayer.PLAYER_STATE_IDLE)
     player.runOnListeners { it.onPlaybackCompleted(player) }
   }
 
   override fun onPlaybackPaused(p0: Player, trackTime: Long) {
     player.audioFocus.abandonFocus()
+    stopPersistingProgress()
+    persistProgress(p0, trackTime)
     setPlaybackState(SessionPlayer.PLAYER_STATE_PAUSED)
   }
 
@@ -57,6 +107,7 @@ class SpServiceEventsListener(
     if (player.state.pendingSeekPosition != SessionPlayer.UNKNOWN_TIME) {
       player.state.pendingSeekAtMs = SystemClock.elapsedRealtime()
     }
+    startPersistingProgress(p0)
     setPlaybackState(SessionPlayer.PLAYER_STATE_PLAYING)
   }
 
@@ -79,14 +130,32 @@ class SpServiceEventsListener(
     player.state.pendingSeekBaseline = p0.time().toLong()
     player.state.pendingSeekAtMs = SystemClock.elapsedRealtime()
     player.state.pendingSeekPosition = trackTime
+    lastPlaybackStore.savePosition(trackTime)
     player.runOnListeners { it.onSeekCompleted(player, trackTime) }
   }
 
   override fun onMetadataAvailable(p0: Player, p1: MetadataWrapper) {
     Log.d("SpService:OMA", p0.stateWrapper.state.toString())
 
-    player.state.pendingSeekPosition = SessionPlayer.UNKNOWN_TIME
+    // A track that starts mid-way (resumed session, Connect transfer) has its decoder clock at 0 until the first
+    // packets past the seek are decoded. Report librespot's own position meanwhile, or controllers would
+    // extrapolate from 0.
+    val statePosition = p0.statePositionMs()
+    val decoderTime = p0.time().toLong()
+    if (statePosition > START_POSITION_TOLERANCE_MS && (decoderTime < 0 || abs(decoderTime - statePosition) > START_POSITION_TOLERANCE_MS)) {
+      player.state.pendingSeekBaseline = decoderTime
+      player.state.pendingSeekAtMs = SystemClock.elapsedRealtime()
+      player.state.pendingSeekPosition = statePosition
+    } else {
+      player.state.pendingSeekPosition = SessionPlayer.UNKNOWN_TIME
+    }
     player.state.currentTrack = p1
+
+    val coverRaw = try {
+      p0.currentCoverImage()
+    } catch (e: Exception) {
+      null
+    }
 
     player.state.currentMediaItem = mediaItem(startTime = 0L, endTime = p1.duration().toLong()) {
       id = p1.id.toSpotifyUri()
@@ -96,12 +165,29 @@ class SpServiceEventsListener(
       duration = p1.duration().toLong()
 
       artBitmap = try {
-        p0.currentCoverImage()?.let { bmpRaw -> BitmapFactory.decodeByteArray(bmpRaw, 0, bmpRaw.size) }
+        coverRaw?.let { bmpRaw -> BitmapFactory.decodeByteArray(bmpRaw, 0, bmpRaw.size) }
       } catch (e: Exception) {
         null
       }
 
       playable()
+    }
+
+    p0.stateWrapper.contextUri.takeIf { !it.isNullOrEmpty() }?.let { contextUri ->
+      val options = p0.stateWrapper.state.options
+      lastPlaybackStore.saveTrack(
+        contextUri = contextUri,
+        trackUri = p1.id.toSpotifyUri(),
+        title = p1.name,
+        artist = p1.artist,
+        album = p1.albumName,
+        durationMs = p1.duration().toLong(),
+        positionMs = statePosition.coerceAtLeast(0L),
+        shuffle = options.shufflingContext,
+        repeatContext = options.repeatingContext,
+        repeatTrack = options.repeatingTrack,
+        cover = coverRaw,
+      )
     }
 
     player.runOnListeners { it.onCurrentMediaItemChanged(player, player.state.currentMediaItem) }
@@ -142,9 +228,16 @@ class SpServiceEventsListener(
   ) {
     Log.d("SpService", "onQueueChanged")
 
-    val queueX = queue.filterNotNull().map { MediaItem.Builder().apply {
-      setMetadata(MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_MEDIA_ID, Utils.bytesToHex(it.gid)).putString(MediaMetadata.METADATA_KEY_MEDIA_URI, it.uri).build())
-    }.build() }
+    val contextUri = p0.stateWrapper.contextUri.orEmpty()
+    // The track picked with skip_to can be in the state with neither its uri nor its gid filled in yet
+    val currentTrack = runCatching { p0.tracks(false).current }.getOrNull()
+    val currentUri = p0.currentPlayable()?.toSpotifyUri().orEmpty()
+    val queueX = queue.filterNotNull().map { track ->
+      val uri = track.uriOrFromGid(contextUri).ifEmpty { if (track == currentTrack) currentUri else "" }
+      MediaItem.Builder().apply {
+        setMetadata(MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_MEDIA_ID, Utils.bytesToHex(track.gid)).putString(MediaMetadata.METADATA_KEY_MEDIA_URI, uri).build())
+      }.build()
+    }
 
     player.runOnListeners {
       it.onPlaylistChanged(player, queueX, player.state.currentContextMetadata)
@@ -164,5 +257,27 @@ class SpServiceEventsListener(
     }
 
     setPlaybackState(newState)
+  }
+
+  /** Queue entries can come with only a gid; without a uri no metadata is fetched for them. */
+  private fun ContextTrackOuterClass.ContextTrack.uriOrFromGid(contextUri: String): String {
+    if (uri.isNotEmpty() || gid.isEmpty) return uri
+    val hex = Utils.bytesToHex(gid)
+    return runCatching {
+      if (PlayableId.inferUriPrefix(contextUri) == "spotify:episode:") EpisodeId.fromHex(hex).toSpotifyUri()
+      else TrackId.fromHex(hex).toSpotifyUri()
+    }.getOrDefault(uri)
+  }
+
+  /** Where librespot considers playback to be, independent of the decoder's progress. */
+  private fun Player.statePositionMs(): Long {
+    val state = stateWrapper.state
+    val elapsed = if (state.isPlaying && !state.isPaused) TimeProvider.currentTimeMillis() - state.timestamp else 0L
+    return state.positionAsOfTimestamp + elapsed.coerceAtLeast(0L)
+  }
+
+  private companion object {
+    const val PERSIST_INTERVAL_MS = 5_000L
+    const val START_POSITION_TOLERANCE_MS = 1_500L
   }
 }

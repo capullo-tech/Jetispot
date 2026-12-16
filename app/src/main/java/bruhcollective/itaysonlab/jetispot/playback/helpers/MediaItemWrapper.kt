@@ -16,5 +16,6 @@ class MediaItemWrapper(
   val duration get() = item?.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
 
   val artwork get() = item?.metadata?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+  val artworkUri get() = item?.metadata?.getString(MediaMetadata.METADATA_KEY_ART_URI)
   val artworkCompose by lazy { artwork?.asImageBitmap() }
 }
