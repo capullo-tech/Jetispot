@@ -5,6 +5,8 @@ import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import androidx.navigation.NavHostController
 import bruhcollective.itaysonlab.jetispot.ui.screens.BottomSheet
 import bruhcollective.itaysonlab.jetispot.ui.screens.Dialog
@@ -33,7 +35,14 @@ value class NavigationController(
 
   fun navigateAndClearStack(screen: Screen) = controller().navigate(screen.route) { popUpTo(Screen.NavGraph.route) }
 
-  fun popBackStack() = controller().popBackStack()
+  fun popBackStack(lifecycleOwner: LifecycleOwner? = null): Boolean {
+    val nav = controller()
+    if (nav.previousBackStackEntry == null) return false
+    if (lifecycleOwner != null && !lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+      return false
+    }
+    return nav.popBackStack()
+  }
 
   fun context() = controller().context
   fun string(@StringRes id: Int) = context().getString(id)

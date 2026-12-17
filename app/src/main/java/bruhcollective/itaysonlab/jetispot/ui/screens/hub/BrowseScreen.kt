@@ -10,6 +10,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import bruhcollective.itaysonlab.jetispot.ui.ext.rememberEUCScrollBehavior
 import bruhcollective.itaysonlab.jetispot.ui.navigation.LocalNavigationController
 
@@ -19,6 +20,7 @@ fun BrowseScreen(
   id: String
 ) {
   val navController = LocalNavigationController.current
+  val lifecycleOwner = LocalLifecycleOwner.current
   val scrollBehavior = rememberEUCScrollBehavior()
   var appBarTitle by remember { mutableStateOf("") }
 
@@ -26,7 +28,7 @@ fun BrowseScreen(
     LargeTopAppBar(title = {
       Text(appBarTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }, navigationIcon = {
-      IconButton(onClick = { navController.popBackStack() }) {
+      IconButton(onClick = { navController.popBackStack(lifecycleOwner) }) {
         Icon(Icons.Rounded.ArrowBack, null)
       }
     }, colors = TopAppBarDefaults.largeTopAppBarColors(), scrollBehavior = scrollBehavior)

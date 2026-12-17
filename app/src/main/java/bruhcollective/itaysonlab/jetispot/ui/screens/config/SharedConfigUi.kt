@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
@@ -93,6 +94,7 @@ fun BaseConfigScreen(
   val dsConfigState = viewModel.provideDataStore().data.collectAsState(initial = SpConfigurationManager.DEFAULT)
   val dsConfig = dsConfigState.value
   val navController = LocalNavigationController.current
+  val lifecycleOwner = LocalLifecycleOwner.current
 
   //Energy things
   val pm = remember { context.getSystemService(Context.POWER_SERVICE) as PowerManager }
@@ -106,7 +108,7 @@ fun BaseConfigScreen(
       Text(stringResource(viewModel.provideTitle()))
     }, navigationIcon = {
       if (!viewModel.isRoot()) {
-        IconButton(onClick = { navController.popBackStack() }) {
+        IconButton(onClick = { navController.popBackStack(lifecycleOwner) }) {
           Icon(Icons.Rounded.ArrowBack, null)
         }
       }

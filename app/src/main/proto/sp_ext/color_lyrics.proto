@@ -45,7 +45,7 @@ message LyricsResponse {
 
   message Alternative {
     string language = 1;
-    repeated LyricsLine lines = 2;
+    repeated string lines = 2;
     bool is_rtl_language = 3;
   }
 

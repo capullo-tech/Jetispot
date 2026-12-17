@@ -19,8 +19,10 @@ import androidx.compose.material.BottomSheetState
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import bruhcollective.itaysonlab.jetispot.core.lyrics.SpLyricsController
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -46,6 +48,13 @@ fun NowPlayingFullscreenComposition(
     viewModel: NowPlayingViewModel
 ) {
     val scope = rememberCoroutineScope()
+    val lyricsState = viewModel.spLyricsController.currentLyricsState
+
+    LaunchedEffect(lyricsState, lyricsOpened) {
+        if (lyricsOpened && lyricsState == SpLyricsController.LyricsState.Unavailable) {
+            setLyricsOpened(false)
+        }
+    }
 
     val queueProgress = animateFloatAsState(
         targetValue = if (queueOpened) 1f else 0f,
@@ -117,7 +126,7 @@ fun NowPlayingFullscreenComposition(
                 setLyricsOpened = setLyricsOpened,
                 isVisible = bsOffset > 0f,
                 modifier = Modifier
-                    .disableTouch(disabled = queueOpened)
+                    .disableTouch(disabled = queueOpened || lyricsOpened)
                     .alpha(1f - anySuperProgress)
                     .align(Alignment.BottomStart)
                     .fillMaxHeight()

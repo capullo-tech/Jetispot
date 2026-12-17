@@ -28,7 +28,7 @@ fun SmallActionCardBinder(
   playCommand: PlayCommand
 ) {
   Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.compositeSurfaceElevation(3.dp)), modifier = Modifier
-    .padding(horizontal = 16.dp)
+    .padding(horizontal = 16.dp, vertical = 8.dp)
     .height(120.dp)
     .fillMaxWidth()
     .navClickable { navController ->
@@ -49,7 +49,11 @@ fun SmallActionCardBinder(
 
         Box(modifier = Modifier.offset(y = 4.dp).fillMaxWidth().align(Alignment.BottomStart)) {
           DynamicLikeButton(objectUrl = likeUri, Modifier.offset(x = (-8).dp).size(42.dp).align(Alignment.CenterStart))
-          DynamicPlayButton(command = playCommand, Modifier.offset(x = 8.dp).size(42.dp).align(Alignment.CenterEnd))
+          DynamicPlayButton(
+            command = playCommand,
+            navigateUri = navigateUri,
+            modifier = Modifier.offset(x = 8.dp).size(42.dp).align(Alignment.CenterEnd)
+          )
         }
       }
     }

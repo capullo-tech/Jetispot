@@ -243,9 +243,15 @@ class SpPlayerServiceManager @Inject constructor(
       queueIsRestoredStub = false
       currentQueue.value = emptyList()
     }
+    val payload = if (data.options != null) data else PlayFromContextPlayerData(
+      context = data.context,
+      options = PfcOptions(),
+      state = data.state,
+      play_origin = data.play_origin,
+    )
     impl.awaitService {
-      Log.i("SpPlayerServiceManager", "Trying to play audio with $uri as URI and $data as data")
-      setMediaUri(uri.toUri(), Bundle().also { it.putString(SpPlaybackService.EXTRA_PLAY_JSON, moshi.adapter<PlayFromContextPlayerData>().toJson(data)) })
+      Log.i("SpPlayerServiceManager", "Trying to play audio with $uri as URI and $payload as data")
+      setMediaUri(uri.toUri(), Bundle().also { it.putString(SpPlaybackService.EXTRA_PLAY_JSON, moshi.adapter<PlayFromContextPlayerData>().toJson(payload)) })
     }
   }
 

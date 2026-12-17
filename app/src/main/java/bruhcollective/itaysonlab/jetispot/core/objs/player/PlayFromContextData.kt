@@ -11,7 +11,7 @@ class PlayFromContextData (
 @JsonClass(generateAdapter = true)
 class PlayFromContextPlayerData (
   val context: PfcContextData? = null,
-  val options: PfcOptions? = null,
+  val options: PfcOptions? = PfcOptions(),
   val state: PfcState? = null,
   val play_origin: Map<String, String> = mapOf(),
 )
@@ -38,7 +38,9 @@ class PfcContextMetadata (
 @JsonClass(generateAdapter = true)
 class PfcOptSkipTo (
   val page_index: Int? = null,
-  val track_uri: String
+  val track_uri: String? = null,
+  val track_uid: String? = null,
+  val track_index: Int? = null,
 )
 
 @JsonClass(generateAdapter = true)

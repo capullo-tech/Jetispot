@@ -44,11 +44,11 @@ fun ShortcutsBinder(
         (localDacDelegate.getUnpackedChildren(item) ?: item.shortcutsList.map { it.dynamicUnpack() }).chunked(2)
     }
 
-    chunkedShortcuts.forEachIndexed { idx, pairs ->
+    chunkedShortcuts.forEach { pairs ->
         Row(
             Modifier
                 .padding(horizontal = 16.dp)
-                .padding(bottom = if (idx != chunkedShortcuts.lastIndex) 8.dp else 0.dp)
+                .padding(bottom = 8.dp)
         ) {
             pairs.forEachIndexed { xIdx, xItem ->
                 Box(

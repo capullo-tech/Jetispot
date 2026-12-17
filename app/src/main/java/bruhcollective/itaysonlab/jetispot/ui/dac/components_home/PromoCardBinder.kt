@@ -59,7 +59,7 @@ fun PromoCardBinder(
                 3.dp
             )
         ), modifier = Modifier
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp)
             .fillMaxWidth()
             .navClickable { navController ->
                 navController.navigate(item.navigateUri)
@@ -87,7 +87,8 @@ fun PromoCardBinder(
                     Spacer(Modifier.weight(1f))
                     DynamicPlayButton(
                         command = item.playCommand,
-                        Modifier.size(42.dp)
+                        navigateUri = item.navigateUri,
+                        modifier = Modifier.size(42.dp)
                     )
                 }
             }

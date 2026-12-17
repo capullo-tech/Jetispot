@@ -1,5 +1,6 @@
 package bruhcollective.itaysonlab.jetispot.ui.screens.dac
 
+import android.util.Log
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -25,6 +26,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewModelScope
 import bruhcollective.itaysonlab.jetispot.core.SpPlayerServiceManager
 import bruhcollective.itaysonlab.jetispot.core.api.SpInternalApi
@@ -74,6 +76,7 @@ fun DacRendererScreen(
   viewModel: DacViewModel = hiltViewModel()
 ) {
   val navController = LocalNavigationController.current
+  val lifecycleOwner = LocalLifecycleOwner.current
 
   val scrollBehavior = if (!fullscreen) TopAppBarDefaults.exitUntilCollapsedScrollBehavior() else null
   val scope = rememberCoroutineScope()
@@ -100,7 +103,7 @@ fun DacRendererScreen(
             LargeTopAppBar(title = {
               Text(title)
             }, navigationIcon = {
-              IconButton(onClick = { navController.popBackStack() }) {
+              IconButton(onClick = { navController.popBackStack(lifecycleOwner) }) {
                 Icon(Icons.Rounded.ArrowBack, null)
               }
             }, scrollBehavior = scrollBehavior)
@@ -323,6 +326,9 @@ class DacViewModel @Inject constructor(
   }
 
   override fun dispatchPlay(command: PlayCommand) {
-    spPlayerServiceManager.play(command.toApplicationPlayCommand(moshi))
+    val playData = runCatching { command.toApplicationPlayCommand(moshi) }
+      .onFailure { Log.w("DacViewModel", "Failed to parse DAC PlayCommand", it) }
+      .getOrNull() ?: return
+    spPlayerServiceManager.play(playData)
   }
 }
