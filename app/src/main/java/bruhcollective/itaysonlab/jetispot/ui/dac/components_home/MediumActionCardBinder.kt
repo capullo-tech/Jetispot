@@ -67,7 +67,7 @@ fun MediumActionCardBinder(
                 3.dp
             )
         ), modifier = Modifier
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp)
             .fillMaxWidth()
             .navClickable { navController ->
                 navController.navigate(navigateUri)
@@ -106,7 +106,8 @@ fun MediumActionCardBinder(
 
                     DynamicPlayButton(
                         command = playCommand,
-                        Modifier.size(42.dp)
+                        navigateUri = navigateUri,
+                        modifier = Modifier.size(42.dp)
                     )
                 }
             }

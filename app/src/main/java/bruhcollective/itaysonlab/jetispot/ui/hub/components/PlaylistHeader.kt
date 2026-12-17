@@ -1,8 +1,5 @@
 package bruhcollective.itaysonlab.jetispot.ui.hub.components
 
-import android.text.method.LinkMovementMethod
-import android.util.TypedValue
-import android.widget.TextView
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -32,20 +29,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.LinkInteractionListener
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.fromHtml
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.text.HtmlCompat
 import bruhcollective.itaysonlab.jetispot.R
 import bruhcollective.itaysonlab.jetispot.core.objs.hub.HubItem
 import bruhcollective.itaysonlab.jetispot.ui.hub.LocalHubScreenDelegate
 import bruhcollective.itaysonlab.jetispot.ui.hub.components.essentials.EntityActionStrip
+import bruhcollective.itaysonlab.jetispot.ui.navigation.LocalNavigationController
 import bruhcollective.itaysonlab.jetispot.ui.shared.MediumText
 import bruhcollective.itaysonlab.jetispot.ui.shared.PreviewableAsyncImage
 import bruhcollective.itaysonlab.jetispot.ui.shared.navClickable
@@ -94,12 +98,14 @@ fun PlaylistHeader(
                 .padding(top = 8.dp)
         )
 
-        if (!item.text.subtitle.isNullOrEmpty()) {
-            Text(
+        val subtitle = item.text.subtitle
+        if (!subtitle.isNullOrEmpty()) {
+            PlaylistDescription(
+                html = subtitle,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
                 fontSize = 12.sp,
                 lineHeight = 18.sp,
-                text = item.text.subtitle, modifier = Modifier
+                modifier = Modifier
                     .padding(horizontal = 16.dp)
                     .padding(top = 8.dp)
             )
@@ -115,8 +121,6 @@ fun LargePlaylistHeader(
     item: HubItem
 ) {
     val delegate = LocalHubScreenDelegate.current
-    val descriptionColor = MaterialTheme.colorScheme.onSurfaceVariant.toArgb()
-    val linkColor = MaterialTheme.colorScheme.primary.toArgb()
 
     Column {
         Box(
@@ -163,32 +167,70 @@ fun LargePlaylistHeader(
 
         val subtitle = item.text?.subtitle
         if (!subtitle.isNullOrEmpty()) {
-            val formattedSubtitle = remember(subtitle) {
-                HtmlCompat.fromHtml(subtitle, HtmlCompat.FROM_HTML_MODE_COMPACT)
-            }
-            AndroidView(
+            PlaylistDescription(
+                html = subtitle,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 14.sp,
+                lineHeight = 18.sp,
                 modifier = Modifier
                     .padding(horizontal = 16.dp)
-                    .padding(top = 16.dp),
-                factory = { ctx ->
-                    TextView(ctx).apply {
-                        movementMethod = LinkMovementMethod.getInstance()
-                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                        setLineSpacing(0f, 1.25f)
-                    }
-                },
-                update = { view ->
-                    // The XML theme is a dark framework theme, so set colors from Compose explicitly.
-                    view.text = formattedSubtitle
-                    view.setTextColor(descriptionColor)
-                    view.setLinkTextColor(linkColor)
-                }
+                    .padding(top = 16.dp)
             )
         }
 
         PlaylistHeaderAdditionalInfo(item.custom)
         EntityActionStrip(delegate, item)
     }
+}
+
+@Composable
+private fun PlaylistDescription(
+    html: String,
+    color: Color,
+    fontSize: TextUnit,
+    lineHeight: TextUnit,
+    modifier: Modifier = Modifier
+) {
+    val navController = LocalNavigationController.current
+    val linkColor = MaterialTheme.colorScheme.primary
+    val linkStyles = remember(linkColor) {
+        TextLinkStyles(
+            style = SpanStyle(
+                color = linkColor,
+                fontWeight = FontWeight.Medium
+            ),
+            pressedStyle = SpanStyle(
+                color = linkColor,
+                fontWeight = FontWeight.Medium,
+                textDecoration = TextDecoration.Underline
+            )
+        )
+    }
+    val linkListener = remember(navController) {
+        LinkInteractionListener { link ->
+            val url = (link as? LinkAnnotation.Url)?.url ?: return@LinkInteractionListener
+            if (url.startsWith("spotify:")) {
+                navController.navigate(url)
+            } else if (url.startsWith("http://") || url.startsWith("https://")) {
+                navController.openInBrowser(url)
+            }
+        }
+    }
+    val annotated = remember(html, linkStyles, linkListener) {
+        AnnotatedString.fromHtml(
+            htmlString = html,
+            linkStyles = linkStyles,
+            linkInteractionListener = linkListener
+        )
+    }
+
+    Text(
+        text = annotated,
+        color = color,
+        fontSize = fontSize,
+        lineHeight = lineHeight,
+        modifier = modifier
+    )
 }
 
 @Composable

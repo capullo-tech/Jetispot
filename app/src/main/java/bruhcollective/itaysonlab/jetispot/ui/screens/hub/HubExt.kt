@@ -33,6 +33,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import bruhcollective.itaysonlab.jetispot.R
 import bruhcollective.itaysonlab.jetispot.core.objs.hub.HubComponent
 import bruhcollective.itaysonlab.jetispot.core.objs.hub.HubResponse
@@ -57,6 +58,7 @@ fun HubScaffold(
     reloadFunc: suspend () -> Unit
 ) {
     val navController = LocalNavigationController.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val scrollBehavior =
         if (toolbarOptions.alwaysVisible) TopAppBarDefaults.exitUntilCollapsedScrollBehavior() else TopAppBarDefaults.pinnedScrollBehavior()
@@ -87,7 +89,7 @@ fun HubScaffold(
                                 Text(appBarTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             },
                             navigationIcon = {
-                                IconButton(onClick = { navController.popBackStack() }) {
+                                IconButton(onClick = { navController.popBackStack(lifecycleOwner) }) {
                                     Icon(Icons.Rounded.ArrowBack, contentDescription = stringResource(R.string.navigate_up))
                                 }
                             },
@@ -105,7 +107,7 @@ fun HubScaffold(
                                 )
                             },
                             navigationIcon = {
-                                IconButton(onClick = { navController.popBackStack() }) {
+                                IconButton(onClick = { navController.popBackStack(lifecycleOwner) }) {
                                     Icon(Icons.Rounded.ArrowBack, contentDescription = stringResource(R.string.navigate_up))
                                 }
                             },

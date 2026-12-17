@@ -89,7 +89,7 @@ class NowPlayingViewModel @Inject constructor(
     val track = currentQueue.value.getOrNull(new) ?: return
     uiOnTrackIndexChanged.invoke(new)
 
-    spLyricsController.setSong(track)
+    spLyricsController.setSong(track, currentPosition.value.progressMilliseconds)
 
     imageColorTask?.cancel()
     imageColorTask = launch(Dispatchers.IO) {
@@ -127,21 +127,17 @@ class NowPlayingViewModel @Inject constructor(
     }
   }
 
-  private fun lyricLineIndexToTime(index: Int): Long {
-    return spLyricsController.currentLyricsLines[index].startTimeMs
-  }
-
-  private fun lyricLineTimeToIndex(time: Long): Long {
-    val index = spLyricsController.currentLyricsLines.indexOfLast { it.startTimeMs < time }
-    return spLyricsController.currentLyricsLines[index].startTimeMs
-  }
-
   fun seekToLyricLineByIndex(index: Int) {
-    seekTo(lyricLineIndexToTime(index))
+    if (!spLyricsController.currentLyricsSynced) return
+    val targetMs = spLyricsController.currentLyricsLines.getOrNull(index)?.startTimeMs ?: return
+    seekTo(targetMs)
   }
 
   fun seekToLyricsLineByTime(time: Long) {
-    seekTo(lyricLineTimeToIndex(time))
+    if (!spLyricsController.currentLyricsSynced) return
+    val index = spLyricsController.currentLyricsLines.indexOfLast { it.startTimeMs <= time }
+    val targetMs = spLyricsController.currentLyricsLines.getOrNull(index)?.startTimeMs ?: return
+    seekTo(targetMs)
   }
 
   suspend fun calculateDominantColor(

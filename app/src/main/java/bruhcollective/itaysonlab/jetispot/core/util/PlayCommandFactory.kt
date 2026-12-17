@@ -43,9 +43,13 @@ class PlayCommandBuilder (
 }
 
 fun PlayCommand.toApplicationPlayCommand(moshi: Moshi): PlayFromContextData {
-    // TODO playing needs investigation when coming from album i.e. 'new release from' on DAC
     val context = moshi.adapter(PfcContextData::class.java).fromJson(this.context.toStringUtf8())!!
-    val options = moshi.adapter(PlayFromContextPlayerData::class.java).fromJson(this.options.toStringUtf8())?.options
+    val optionsJson = this.options.toStringUtf8()
+    val options = if (optionsJson.isNotBlank()) {
+        runCatching { moshi.adapter(PfcOptions::class.java).fromJson(optionsJson) }.getOrNull()
+    } else {
+        null
+    } ?: PfcOptions()
 
     return PlayFromContextData(
         uri = context.uri,
