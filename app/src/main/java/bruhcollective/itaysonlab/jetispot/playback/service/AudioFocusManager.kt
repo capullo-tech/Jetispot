@@ -7,7 +7,6 @@ import androidx.media.AudioAttributesCompat
 import androidx.media.AudioFocusRequestCompat
 import androidx.media.AudioManagerCompat
 import bruhcollective.itaysonlab.jetispot.core.SpPlayerManager
-import bruhcollective.itaysonlab.jetispot.core.SpSessionManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -18,6 +17,12 @@ class AudioFocusManager @Inject constructor(
   private val spPlayerManager: SpPlayerManager,
 ) : AudioManager.OnAudioFocusChangeListener {
   private val audioManager = appContext.getSystemService<AudioManager>()!!
+
+  @Volatile
+  private var pausedByTransientLoss = false
+
+  @Volatile
+  private var ducked = false
 
   private val audioAttributes = AudioAttributesCompat.Builder().apply {
     setUsage(AudioAttributesCompat.USAGE_MEDIA)
@@ -30,25 +35,62 @@ class AudioFocusManager @Inject constructor(
   }.build()
 
   fun requestFocus() {
+    pausedByTransientLoss = false
+    restoreDuckIfNeeded()
     AudioManagerCompat.requestAudioFocus(audioManager, focusRequest)
   }
 
-  fun abandonFocus() {
+  fun abandonFocus(fromPause: Boolean = false) {
+    // Keep the focus listener registered during a transient loss (e.g. phone call) so
+    // AUDIOFOCUS_GAIN still fires to resume playback when the interruption ends.
+    if (fromPause && pausedByTransientLoss) return
+    pausedByTransientLoss = false
+    restoreDuckIfNeeded()
     AudioManagerCompat.abandonAudioFocusRequest(audioManager, focusRequest)
   }
 
+  private fun restoreDuckIfNeeded() {
+    if (ducked) {
+      ducked = false
+      spPlayerManager.playerNullable()?.volumeUp(DUCK_VOLUME_DELTA)
+    }
+  }
+
   override fun onAudioFocusChange(focusChange: Int) {
+    val player = spPlayerManager.playerNullable()
     when (focusChange) {
-      AudioManager.AUDIOFOCUS_LOSS, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-        spPlayerManager.playerNullable()?.pause()
+      AudioManager.AUDIOFOCUS_LOSS -> {
+        pausedByTransientLoss = false
+        restoreDuckIfNeeded()
+        player?.pause()
+        AudioManagerCompat.abandonAudioFocusRequest(audioManager, focusRequest)
+      }
+      AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+        val wasPlaying = runCatching {
+          player?.stateWrapper?.state?.let { it.isPlaying && !it.isPaused } == true
+        }.getOrDefault(false)
+        pausedByTransientLoss = wasPlaying
+        if (wasPlaying) {
+          player?.pause()
+        }
       }
       AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-        spPlayerManager.playerNullable()?.volumeDown(24) // 64 total
+        if (!ducked && player != null) {
+          ducked = true
+          player.volumeDown(DUCK_VOLUME_DELTA)
+        }
       }
       AudioManager.AUDIOFOCUS_GAIN -> {
-        spPlayerManager.playerNullable()?.play()
-        spPlayerManager.playerNullable()?.volumeUp(24) // 64 total
+        restoreDuckIfNeeded()
+        if (pausedByTransientLoss) {
+          pausedByTransientLoss = false
+          player?.play()
+        }
       }
     }
+  }
+
+  private companion object {
+    const val DUCK_VOLUME_DELTA = 24 // out of 64 steps
   }
 }

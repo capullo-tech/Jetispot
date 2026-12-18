@@ -4,9 +4,16 @@ import android.content.Context
 import android.util.Log
 import com.spotify.metadata.Metadata
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import tech.capullo.lib_snapcast_android.ChannelMode
@@ -24,6 +31,8 @@ import xyz.gianlu.librespot.audio.MetadataWrapper
 import xyz.gianlu.librespot.common.Utils
 import xyz.gianlu.librespot.metadata.PlayableId
 import xyz.gianlu.librespot.player.Player
+import java.net.InetSocketAddress
+import java.net.ServerSocket
 import java.nio.ByteBuffer
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -37,6 +46,7 @@ class SnapcastManager @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
     private val lock = Any()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     @Volatile
     private var server: SnapcastServer? = null
@@ -52,6 +62,9 @@ class SnapcastManager @Inject constructor(
     private var controlStreamId: String? = null
 
     private var attachedPlayer: Player? = null
+    private var clientIdleStopJob: Job? = null
+    private var serverRecoveryJob: Job? = null
+    private var playbackActivationJob: Job? = null
 
     /**
      * Pushes `Plugin.Stream.Player.Properties` notifications on every librespot state change, so
@@ -63,16 +76,35 @@ class SnapcastManager @Inject constructor(
         // Both fire on every track change while the previous track is still current;
         // onMetadataAvailable pushes the new track, paused/inactive cover real stops.
         override fun onTrackChanged(player: Player, id: PlayableId, metadata: MetadataWrapper?, userInitiated: Boolean) = Unit
-        override fun onPlaybackEnded(player: Player) = Unit
-        override fun onPlaybackPaused(player: Player, trackTime: Long) = pushProperties()
-        override fun onPlaybackResumed(player: Player, trackTime: Long) = pushProperties()
-        override fun onPlaybackFailed(player: Player, e: Exception) = pushProperties()
+        override fun onPlaybackEnded(player: Player) {
+            if (!player.stateWrapper.state.isPlaying) {
+                scheduleClientIdleStop()
+            }
+        }
+        override fun onPlaybackPaused(player: Player, trackTime: Long) {
+            scheduleClientIdleStop()
+            pushProperties()
+        }
+        override fun onPlaybackResumed(player: Player, trackTime: Long) {
+            onPlaybackActive()
+            pushProperties()
+        }
+        override fun onPlaybackFailed(player: Player, e: Exception) {
+            scheduleClientIdleStop()
+            pushProperties()
+        }
         override fun onTrackSeeked(player: Player, trackTime: Long) = pushProperties()
         override fun onMetadataAvailable(player: Player, metadata: MetadataWrapper) = pushProperties()
         override fun onPlaybackHaltStateChanged(player: Player, halted: Boolean, trackTime: Long) = Unit
-        override fun onInactiveSession(player: Player, timeout: Boolean) = pushProperties()
+        override fun onInactiveSession(player: Player, timeout: Boolean) {
+            scheduleClientIdleStop()
+            pushProperties()
+        }
         override fun onVolumeChanged(player: Player, volume: Float) = Unit
-        override fun onPanicState(player: Player) = pushProperties()
+        override fun onPanicState(player: Player) {
+            scheduleClientIdleStop()
+            pushProperties()
+        }
         override fun onStartedLoading(player: Player) = Unit
         override fun onFinishedLoading(player: Player) = pushProperties()
     }
@@ -90,78 +122,262 @@ class SnapcastManager @Inject constructor(
     val channelMode: StateFlow<ChannelMode> = _channelMode.asStateFlow()
 
     fun start(playerProvider: () -> Player?) {
+        activeManager = this
+        val alreadyHealthy = synchronized(lock) {
+            this.playerProvider = playerProvider
+            server?.isRunning == true && !canBindPort(DEFAULT_STREAM_PORT)
+        }
+        if (alreadyHealthy) return
+
+        // Wait outside the lock if a dying previous process still holds the Snapcast ports.
+        val portsReady = waitForServerPortsFree(PORT_WAIT_TIMEOUT_MS)
+        if (!portsReady) {
+            Log.w(TAG, "Snapcast ports still busy after ${PORT_WAIT_TIMEOUT_MS}ms; starting with recovery armed")
+        }
+
+        val shouldArmRecovery: Boolean
         synchronized(lock) {
             this.playerProvider = playerProvider
-            if (server?.isRunning == true) return
-
-            SnapcastNative.configureLogging(LogLevel.INFO, TAG)
-
-            val controlCallback = object : StreamControlCallback {
-                override fun onStart(streamId: String) {
-                    Log.i(TAG, "Stream control started for '$streamId'")
-                    controlStreamId = streamId
-                    server?.sendControlMessage(
-                        streamId,
-                        """{"jsonrpc":"2.0","method":"Plugin.Stream.Ready"}""",
-                    )
-                }
-
-                override fun onCommand(streamId: String, jsonRequest: String) {
-                    handleStreamControlCommand(streamId, jsonRequest)
-                }
+            val existing = server
+            if (existing?.isRunning == true && !canBindPort(DEFAULT_STREAM_PORT)) {
+                return
+            }
+            if (existing != null) {
+                stopServerLocked()
             }
 
-            val serverConfig = SnapcastAndroid.createServerConfig(
-                context = context,
-                codec = DEFAULT_CODEC,
-                sampleFormat = LIBRESPOT_SAMPLE_FORMAT,
-                streamPort = DEFAULT_STREAM_PORT,
-                controlPort = DEFAULT_CONTROL_PORT,
-                httpPort = DEFAULT_HTTP_PORT,
-                jniStreams = listOf(
-                    JniPcmStreamConfig(
-                        name = STREAM_NAME,
-                        codec = DEFAULT_CODEC,
-                        sampleFormat = LIBRESPOT_SAMPLE_FORMAT,
-                        ringBufferMs = RING_BUFFER_MS,
-                        controlCallback = controlCallback,
-                    ),
+            startServerLocked()
+            shouldArmRecovery = !portsReady || canBindPort(DEFAULT_STREAM_PORT)
+
+            // Defer starting the local Oboe/AAudio client until playback is actually active;
+            // keeping it spinning while paused burns background CPU and triggers OS excessive-CPU kills.
+            val playerState = runCatching { playerProvider()?.stateWrapper?.state }.getOrNull()
+            if (playerState != null && playerState.isPlaying && !playerState.isPaused) {
+                startClientLocked()
+            }
+        }
+
+        if (shouldArmRecovery) {
+            Log.w(TAG, "Arming SnapcastServer port recovery (portsReady=$portsReady)")
+            scheduleServerRecovery()
+        }
+    }
+
+    /**
+     * Ensures the in-process [SnapcastServer] is running (e.g. after [SpPlaybackService] was
+     * destroyed while idle and later recreated in the same process).
+     */
+    fun ensureServerRunning() {
+        val provider = playerProvider ?: return
+        if (server?.isRunning == true && !canBindPort(DEFAULT_STREAM_PORT)) return
+        scope.launch {
+            start(provider)
+        }
+    }
+
+    /**
+     * Called when librespot starts or resumes audio output. Cancels any pending idle client
+     * teardown, ensures the server is bound, and starts the local [SnapcastClient].
+     */
+    fun onPlaybackActive() {
+        activeManager = this
+        synchronized(lock) {
+            clientIdleStopJob?.cancel()
+            clientIdleStopJob = null
+
+            val srv = server
+            val cli = client
+            // Fast path: server running and client already connected/playing.
+            if (srv?.isRunning == true && cli?.isRunning == true && _clientState.value != ClientState.DISCONNECTED) {
+                return
+            }
+
+            // Server is already bound and only the local client was stopped while idle.
+            if (srv?.isRunning == true && !canBindPort(DEFAULT_STREAM_PORT)) {
+                if (cli == null || !cli.isRunning) {
+                    startClientLocked()
+                }
+                return
+            }
+        }
+
+        // Server is missing or unbound (e.g. suspended on service destroy or previous EADDRINUSE):
+        // recover asynchronously so we never stall librespot's audio thread.
+        synchronized(lock) {
+            if (playbackActivationJob?.isActive == true) return
+            playbackActivationJob = scope.launch {
+                val portsReady = waitForServerPortsFree(PORT_WAIT_TIMEOUT_MS)
+                val needsRecovery: Boolean
+                synchronized(lock) {
+                    if (server == null || server?.isRunning != true || canBindPort(DEFAULT_STREAM_PORT)) {
+                        stopServerLocked()
+                        startServerLocked()
+                    }
+                    needsRecovery = !portsReady || canBindPort(DEFAULT_STREAM_PORT)
+                    if (client == null || client?.isRunning != true) {
+                        startClientLocked()
+                    }
+                }
+                if (needsRecovery) {
+                    scheduleServerRecovery()
+                }
+            }
+        }
+    }
+
+    private fun startServerLocked() {
+        SnapcastNative.configureLogging(LogLevel.INFO, TAG)
+
+        val controlCallback = object : StreamControlCallback {
+            override fun onStart(streamId: String) {
+                Log.i(TAG, "Stream control started for '$streamId'")
+                controlStreamId = streamId
+                server?.sendControlMessage(
+                    streamId,
+                    """{"jsonrpc":"2.0","method":"Plugin.Stream.Ready"}""",
+                )
+            }
+
+            override fun onCommand(streamId: String, jsonRequest: String) {
+                handleStreamControlCommand(streamId, jsonRequest)
+            }
+        }
+
+        val serverConfig = SnapcastAndroid.createServerConfig(
+            context = context,
+            codec = DEFAULT_CODEC,
+            sampleFormat = LIBRESPOT_SAMPLE_FORMAT,
+            streamPort = DEFAULT_STREAM_PORT,
+            controlPort = DEFAULT_CONTROL_PORT,
+            httpPort = DEFAULT_HTTP_PORT,
+            jniStreams = listOf(
+                JniPcmStreamConfig(
+                    name = STREAM_NAME,
+                    codec = DEFAULT_CODEC,
+                    sampleFormat = LIBRESPOT_SAMPLE_FORMAT,
+                    ringBufferMs = RING_BUFFER_MS,
+                    controlCallback = controlCallback,
                 ),
-            ).copy(bufferMs = SERVER_BUFFER_MS)
+            ),
+        ).copy(bufferMs = SERVER_BUFFER_MS)
 
-            val newServer = SnapcastServer(serverConfig)
-            newServer.start()
-            server = newServer
-            activeServer = newServer
-            Log.i(TAG, "In-process SnapcastServer started (v${SnapcastNative.version()}, stream=$STREAM_NAME)")
+        val newServer = SnapcastServer(serverConfig)
+        newServer.start()
+        server = newServer
+        activeServer = newServer
+        _isRunning.value = true
+        Log.i(TAG, "In-process SnapcastServer started (v${SnapcastNative.version()}, stream=$STREAM_NAME)")
+    }
 
-            val clientConfig = SnapcastAndroid.createClientConfig(
-                context = context,
-                uri = "tcp://127.0.0.1:$DEFAULT_STREAM_PORT",
-                channelMode = _channelMode.value,
-            )
+    private fun startClientLocked() {
+        if (client?.isRunning == true) return
+        stopClientLocked()
 
-            val newClient = SnapcastClient(
-                config = clientConfig,
-                listener = object : SnapcastClientListener {
-                    override fun onStateChanged(state: ClientState, message: String) {
-                        _clientState.value = state
-                        if (message.isNotBlank()) {
-                            Log.i(TAG, "SnapcastClient state=$state ($message)")
-                        } else {
-                            Log.i(TAG, "SnapcastClient state=$state")
+        val clientConfig = SnapcastAndroid.createClientConfig(
+            context = context,
+            uri = "tcp://127.0.0.1:$DEFAULT_STREAM_PORT",
+            channelMode = _channelMode.value,
+        )
+
+        val newClient = SnapcastClient(
+            config = clientConfig,
+            listener = object : SnapcastClientListener {
+                override fun onStateChanged(state: ClientState, message: String) {
+                    _clientState.value = state
+                    if (message.isNotBlank()) {
+                        Log.i(TAG, "SnapcastClient state=$state ($message)")
+                    } else {
+                        Log.i(TAG, "SnapcastClient state=$state")
+                    }
+                    if (state == ClientState.DISCONNECTED &&
+                        message.contains("Connection refused", ignoreCase = true) &&
+                        server != null
+                    ) {
+                        scheduleServerRecovery()
+                    }
+                }
+
+                override fun onSyncStats(stats: SyncStats) {
+                    _syncStats.value = stats
+                }
+            },
+        )
+        newClient.start()
+        client = newClient
+        Log.i(TAG, "In-process SnapcastClient started (player=${clientConfig.playerName}, uri=${clientConfig.uri})")
+    }
+
+    private fun stopClientLocked() {
+        val existing = client ?: return
+        client = null
+        runCatching { existing.stop() }.onFailure { Log.w(TAG, "Error stopping SnapcastClient", it) }
+        _clientState.value = ClientState.DISCONNECTED
+        _syncStats.value = null
+    }
+
+    private fun stopServerLocked() {
+        controlStreamId = null
+        activeServer = null
+        val existing = server
+        server = null
+        if (existing != null) {
+            runCatching { existing.stop() }.onFailure { Log.w(TAG, "Error stopping SnapcastServer", it) }
+        }
+        _isRunning.value = false
+    }
+
+    private fun scheduleClientIdleStop() {
+        synchronized(lock) {
+            clientIdleStopJob?.cancel()
+            if (client == null) return
+            clientIdleStopJob = scope.launch {
+                delay(CLIENT_IDLE_STOP_DELAY_MS)
+                val playerState = runCatching { playerProvider?.invoke()?.stateWrapper?.state }.getOrNull()
+                if (playerState != null && playerState.isPlaying && !playerState.isPaused) {
+                    return@launch
+                }
+                synchronized(lock) {
+                    if (client != null) {
+                        stopClientLocked()
+                        Log.i(TAG, "In-process SnapcastClient stopped (playback idle)")
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Self-heals a zombie [SnapcastServer] whose acceptors failed with `EADDRINUSE` during startup
+     * (e.g. while an older dying process still held ports 1704/1705/1780). Once port 1704 becomes
+     * bindable, restarts [SnapcastServer] so all acceptors bind cleanly and [SnapcastClient] connects.
+     */
+    private fun scheduleServerRecovery() {
+        synchronized(lock) {
+            if (serverRecoveryJob?.isActive == true) return
+            serverRecoveryJob = scope.launch {
+                var attempt = 0
+                while (isActive && attempt < SERVER_RECOVERY_MAX_ATTEMPTS) {
+                    attempt++
+                    val hasServer = synchronized(lock) { server != null }
+                    if (!hasServer) return@launch
+
+                    if (canBindPort(DEFAULT_STREAM_PORT)) {
+                        val restarted = synchronized(lock) {
+                            if (server == null) return@synchronized false
+                            if (!canBindPort(DEFAULT_STREAM_PORT)) return@synchronized false
+                            Log.w(TAG, "SnapcastServer stream port $DEFAULT_STREAM_PORT unbound; restarting server (attempt $attempt)")
+                            stopServerLocked()
+                            startServerLocked()
+                            true
+                        }
+                        if (restarted && !canBindPort(DEFAULT_STREAM_PORT)) {
+                            Log.i(TAG, "SnapcastServer recovered and bound stream port $DEFAULT_STREAM_PORT")
+                            return@launch
                         }
                     }
-
-                    override fun onSyncStats(stats: SyncStats) {
-                        _syncStats.value = stats
-                    }
-                },
-            )
-            newClient.start()
-            client = newClient
-            _isRunning.value = true
-            Log.i(TAG, "In-process SnapcastClient started (player=${clientConfig.playerName}, uri=${clientConfig.uri})")
+                    delay(SERVER_RECOVERY_INTERVAL_MS)
+                }
+            }
         }
     }
 
@@ -184,21 +400,42 @@ class SnapcastManager @Inject constructor(
         attachedPlayer = null
     }
 
+    /**
+     * Stops the active [SnapcastClient] and [SnapcastServer] (freeing AAudio/Oboe and TCP ports
+     * 1704/1705/1780) when [SpPlaybackService] is destroyed, while keeping the player listener
+     * attached so subsequent playback in the same process transparently restarts them.
+     */
+    fun stopRuntime() {
+        synchronized(lock) {
+            clientIdleStopJob?.cancel()
+            clientIdleStopJob = null
+            serverRecoveryJob?.cancel()
+            serverRecoveryJob = null
+            playbackActivationJob?.cancel()
+            playbackActivationJob = null
+
+            stopClientLocked()
+            stopServerLocked()
+            Log.i(TAG, "In-process SnapcastServer and SnapcastClient suspended (service destroyed)")
+        }
+    }
+
     fun stop() {
         synchronized(lock) {
+            clientIdleStopJob?.cancel()
+            clientIdleStopJob = null
+            serverRecoveryJob?.cancel()
+            serverRecoveryJob = null
+            playbackActivationJob?.cancel()
+            playbackActivationJob = null
+
             detachPlayerLocked()
-            controlStreamId = null
-            activeServer = null
-            runCatching { client?.stop() }.onFailure { Log.w(TAG, "Error stopping SnapcastClient", it) }
-            client = null
-
-            runCatching { server?.stop() }.onFailure { Log.w(TAG, "Error stopping SnapcastServer", it) }
-            server = null
-
+            stopClientLocked()
+            stopServerLocked()
             playerProvider = null
-            _isRunning.value = false
-            _clientState.value = ClientState.DISCONNECTED
-            _syncStats.value = null
+            if (activeManager === this) {
+                activeManager = null
+            }
             Log.i(TAG, "In-process SnapcastServer and SnapcastClient stopped")
         }
     }
@@ -362,8 +599,31 @@ class SnapcastManager @Inject constructor(
         private const val ERROR_INVALID_PARAMS = -32602
         private const val ERROR_INTERNAL = -32603
 
+        private const val PORT_WAIT_TIMEOUT_MS = 3_000L
+        private const val PORT_WAIT_POLL_MS = 150L
+        private const val CLIENT_IDLE_STOP_DELAY_MS = 10_000L
+        private const val SERVER_RECOVERY_INTERVAL_MS = 1_000L
+        private const val SERVER_RECOVERY_MAX_ATTEMPTS = 30
+
+        private val SERVER_PORTS = intArrayOf(
+            DEFAULT_STREAM_PORT,
+            DEFAULT_CONTROL_PORT,
+            DEFAULT_HTTP_PORT,
+        )
+
         @Volatile
         private var activeServer: SnapcastServer? = null
+
+        @Volatile
+        private var activeManager: SnapcastManager? = null
+
+        /**
+         * Notified by [bruhcollective.itaysonlab.jetispot.playback.sp.SnapcastSinkOutput.start] so
+         * the local [SnapcastClient] (and [SnapcastServer] if suspended) is spun up before PCM flows.
+         */
+        fun onAudioOutputStarted() {
+            activeManager?.onPlaybackActive()
+        }
 
         /**
          * Zero-copy bridge invoked by [bruhcollective.itaysonlab.jetispot.playback.sp.SnapcastSinkOutput]
@@ -375,6 +635,34 @@ class SnapcastManager @Inject constructor(
             val srv = activeServer ?: return -1
             if (!srv.isRunning) return -1
             return srv.writePcm(STREAM_NAME, buffer, offset, length)
+        }
+
+        private fun canBindPort(port: Int): Boolean {
+            return try {
+                ServerSocket().use { socket ->
+                    socket.reuseAddress = true
+                    socket.bind(InetSocketAddress(port))
+                }
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        private fun areServerPortsFree(): Boolean = SERVER_PORTS.all(::canBindPort)
+
+        private fun waitForServerPortsFree(timeoutMs: Long): Boolean {
+            val deadline = System.nanoTime() + timeoutMs * 1_000_000L
+            while (true) {
+                if (areServerPortsFree()) return true
+                if (System.nanoTime() >= deadline) return false
+                try {
+                    Thread.sleep(PORT_WAIT_POLL_MS)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    return areServerPortsFree()
+                }
+            }
         }
     }
 }

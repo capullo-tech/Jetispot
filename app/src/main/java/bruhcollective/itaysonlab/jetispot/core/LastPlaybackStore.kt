@@ -1,6 +1,12 @@
 package bruhcollective.itaysonlab.jetispot.core
 
 import android.content.Context
+import bruhcollective.itaysonlab.jetispot.core.objs.player.PfcContextData
+import bruhcollective.itaysonlab.jetispot.core.objs.player.PfcContextMetadata
+import bruhcollective.itaysonlab.jetispot.core.objs.player.PfcOptSkipTo
+import bruhcollective.itaysonlab.jetispot.core.objs.player.PfcOptions
+import bruhcollective.itaysonlab.jetispot.core.objs.player.PfcStateOptions
+import bruhcollective.itaysonlab.jetispot.core.objs.player.PlayFromContextPlayerData
 import com.tencent.mmkv.MMKV
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
@@ -35,7 +41,34 @@ class LastPlaybackStore @Inject constructor(
     val repeatTrack: Boolean,
     val artworkUrl: String? = null,
     val isFromLocalStore: Boolean = true,
-  )
+  ) {
+    fun toPlayFromContextPlayerData(includeSeek: Boolean = true): PlayFromContextPlayerData {
+      // Stations regenerate a fresh randomized track list on reload, so skip_to(trackUri) fails
+      // and jumps to an unrelated song. Load the saved track directly when resuming in place;
+      // Spotify autoplay will spin up a radio station as soon as it ends or the user skips.
+      val resumeAsSingleTrack = includeSeek &&
+        contextUri.startsWith("spotify:station:") &&
+        trackUri.startsWith("spotify:track:")
+      val effectiveContextUri = if (resumeAsSingleTrack) trackUri else contextUri
+      return PlayFromContextPlayerData(
+        context = PfcContextData(
+          url = "context://$effectiveContextUri",
+          uri = effectiveContextUri,
+          metadata = contextDescription.takeIf { it.isNotEmpty() && !resumeAsSingleTrack }
+            ?.let { PfcContextMetadata(context_description = it) },
+        ),
+        options = PfcOptions(
+          skip_to = trackUri.takeIf { it.isNotEmpty() && !resumeAsSingleTrack }?.let { PfcOptSkipTo(track_uri = it) },
+          player_options_override = PfcStateOptions(
+            shuffling_context = shuffle,
+            repeating_context = repeatContext,
+            repeating_track = repeatTrack,
+          ),
+          seek_to = positionMs.takeIf { includeSeek && it > 0L },
+        ),
+      )
+    }
+  }
 
   fun saveTrack(
     contextUri: String,

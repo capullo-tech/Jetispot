@@ -63,7 +63,11 @@ class PlaybackNotificationBuilder(
 
     val notification = NotificationCompat.Builder(service, CHANNEL_ID)
       .setSmallIcon(R.drawable.ic_sound_wave_outline_28)
-      .setContentTitle(metadata?.getText(MediaMetadata.METADATA_KEY_DISPLAY_TITLE) ?: metadata?.getText(MediaMetadata.METADATA_KEY_TITLE))
+      .setContentTitle(
+        metadata?.getText(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
+          ?: metadata?.getText(MediaMetadata.METADATA_KEY_TITLE)
+          ?: service.getString(R.string.app_name)
+      )
       .setContentText(metadata?.getText(MediaMetadata.METADATA_KEY_ARTIST))
       .setSubText(metadata?.getText(MediaMetadata.METADATA_KEY_ALBUM))
       .setLargeIcon(metadata?.getBitmap(MediaMetadata.METADATA_KEY_ART) ?: metadata?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART))

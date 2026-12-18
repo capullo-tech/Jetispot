@@ -48,7 +48,13 @@ class SpPlayerWrapper(
     it.addAll(pt.next)
   }
 
-  override fun play() = createListenableFuture { player.play() }
+  override fun play() = createListenableFuture {
+    val p = player
+    if (p.currentPlayable() == null && service.resumeLastPlaybackIfAvailable()) {
+      return@createListenableFuture
+    }
+    p.play()
+  }
   override fun pause() = createListenableFuture { player.pause() }
 
   override fun setPlaybackSpeed(playbackSpeed: Float) = emptyFuture()
@@ -115,16 +121,37 @@ class SpPlayerWrapper(
   override fun updatePlaylistMetadata(metadata: MediaMetadata?) = createListenableFuture {  }
 
   override fun setRepeatMode(repeatMode: Int) = createListenableFuture {
-    player.setRepeat(repeatMode == REPEAT_MODE_ONE, repeatMode == REPEAT_MODE_ALL)
+    val repeatTrack = repeatMode == REPEAT_MODE_ONE
+    val repeatContext = repeatMode == REPEAT_MODE_ALL
+    player.setRepeat(repeatTrack, repeatContext)
+    service.lastPlaybackStore.savePlayerOptions(
+      shuffle = player.stateWrapper.state.options.shufflingContext,
+      repeatContext = repeatContext,
+      repeatTrack = repeatTrack,
+    )
+    state.lastRepeatMode = repeatMode
+    runOnListeners { it.onRepeatModeChanged(this, repeatMode) }
   }
 
   override fun setShuffleMode(shuffleMode: Int) = createListenableFuture {
-    player.setShuffle(shuffleMode == SHUFFLE_MODE_ALL)
+    val shuffling = shuffleMode == SHUFFLE_MODE_ALL
+    player.setShuffle(shuffling)
+    val options = player.stateWrapper.state.options
+    service.lastPlaybackStore.savePlayerOptions(
+      shuffle = shuffling,
+      repeatContext = options.repeatingContext,
+      repeatTrack = options.repeatingTrack,
+    )
+    state.lastShuffleMode = shuffleMode
+    runOnListeners { it.onShuffleModeChanged(this, shuffleMode) }
   }
 
-  override fun getPlaylist(): MutableList<MediaItem>? = null // TODO
+  override fun getPlaylist(): MutableList<MediaItem>? = state.currentPlaylist
   override fun getPlaylistMetadata() = state.currentContextMetadata
-  override fun skipToPlaylistItem(index: Int) = unsupportedFuture() // TODO
+  override fun skipToPlaylistItem(index: Int) = createListenableFuture {
+    val target = getQueue().getOrNull(index) ?: return@createListenableFuture
+    player.skipTo(target)
+  }
 
   override fun getRepeatMode() = if (playerAvailable) reflect.getRepeatMode() else REPEAT_MODE_NONE
   override fun getShuffleMode() = if (playerAvailable) reflect.getShuffleMode() else SHUFFLE_MODE_NONE
@@ -162,6 +189,9 @@ class SpPlayerWrapper(
     var currentTrack: MetadataWrapper? = null,
     var currentMediaItem: MediaItem? = null,
     var currentContextMetadata: MediaMetadata? = null,
+    var currentPlaylist: MutableList<MediaItem>? = null,
+    var lastShuffleMode: Int = SHUFFLE_MODE_NONE,
+    var lastRepeatMode: Int = REPEAT_MODE_NONE,
     @Volatile var pendingSeekPosition: Long = UNKNOWN_TIME,
     @Volatile var pendingSeekBaseline: Long = UNKNOWN_TIME,
     @Volatile var pendingSeekAtMs: Long = 0L,

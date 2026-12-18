@@ -62,11 +62,45 @@ class SpServiceEventsListener(
   }
 
   override fun onContextChanged(p0: Player, p1: String) {
-    Log.e("SpService", "onContextChanged => $p1")
-    /* player.state.currentContextMetadata = MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_MEDIA_URI, p1).build()
+    Log.d("SpService", "onContextChanged => $p1")
+    val existingUri = player.state.currentContextMetadata?.getString(MediaMetadata.METADATA_KEY_MEDIA_URI)
+    val existingTitle = if (existingUri == p1) {
+      player.state.currentContextMetadata?.getString(MediaMetadata.METADATA_KEY_TITLE)
+    } else {
+      null
+    }
+    val desc = p0.stateWrapper.state.contextMetadataMap["context_description"]?.takeIf { it.isNotEmpty() }
+      ?: existingTitle
+      ?: ""
+    player.state.currentContextMetadata = MediaMetadata.Builder()
+      .putString(MediaMetadata.METADATA_KEY_MEDIA_URI, p1)
+      .putString(MediaMetadata.METADATA_KEY_TITLE, desc)
+      .build()
+    if (p1.isNotEmpty()) {
+      lastPlaybackStore.saveContextDescription(p1, desc)
+    }
     player.runOnListeners {
       it.onPlaylistMetadataChanged(player, player.state.currentContextMetadata)
-    }*/
+    }
+    syncPlayerOptions(p0)
+  }
+
+  private fun syncPlayerOptions(p0: Player) {
+    val options = p0.stateWrapper.state.options
+    val shuffleMode = if (options.shufflingContext) SessionPlayer.SHUFFLE_MODE_ALL else SessionPlayer.SHUFFLE_MODE_NONE
+    val repeatMode = when {
+      options.repeatingTrack -> SessionPlayer.REPEAT_MODE_ONE
+      options.repeatingContext -> SessionPlayer.REPEAT_MODE_ALL
+      else -> SessionPlayer.REPEAT_MODE_NONE
+    }
+    if (player.state.lastShuffleMode != shuffleMode) {
+      player.state.lastShuffleMode = shuffleMode
+      player.runOnListeners { it.onShuffleModeChanged(player, shuffleMode) }
+    }
+    if (player.state.lastRepeatMode != repeatMode) {
+      player.state.lastRepeatMode = repeatMode
+      player.runOnListeners { it.onRepeatModeChanged(player, repeatMode) }
+    }
   }
 
   override fun onContextDescriptionChanged(p0: Player, description: String?) {
@@ -76,6 +110,7 @@ class SpServiceEventsListener(
     player.runOnListeners {
       it.onPlaylistMetadataChanged(player, player.state.currentContextMetadata)
     }
+    syncPlayerOptions(p0)
   }
 
   override fun onTrackChanged(p0: Player, p1: PlayableId, p2: MetadataWrapper?, userInitiated: Boolean) {
@@ -96,7 +131,7 @@ class SpServiceEventsListener(
   }
 
   override fun onPlaybackPaused(p0: Player, trackTime: Long) {
-    player.audioFocus.abandonFocus()
+    player.audioFocus.abandonFocus(fromPause = true)
     stopPersistingProgress()
     persistProgress(p0, trackTime)
     setPlaybackState(SessionPlayer.PLAYER_STATE_PAUSED)
@@ -191,6 +226,7 @@ class SpServiceEventsListener(
     }
 
     player.runOnListeners { it.onCurrentMediaItemChanged(player, player.state.currentMediaItem) }
+    syncPlayerOptions(p0)
   }
 
   override fun onPlaybackHaltStateChanged(p0: Player, halted: Boolean, trackTime: Long) {
@@ -239,6 +275,7 @@ class SpServiceEventsListener(
       }.build()
     }
 
+    player.state.currentPlaylist = queueX.toMutableList()
     player.runOnListeners {
       it.onPlaylistChanged(player, queueX, player.state.currentContextMetadata)
     }
