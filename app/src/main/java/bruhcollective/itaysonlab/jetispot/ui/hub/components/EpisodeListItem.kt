@@ -2,12 +2,14 @@ package bruhcollective.itaysonlab.jetispot.ui.hub.components
 
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddCircle
 import androidx.compose.material.icons.rounded.Explicit
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Icon
@@ -22,9 +24,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import bruhcollective.itaysonlab.jetispot.core.SpPlayerServiceManager
 import bruhcollective.itaysonlab.jetispot.core.objs.hub.HubItem
 import bruhcollective.itaysonlab.jetispot.core.util.SpUtils
 import bruhcollective.itaysonlab.jetispot.ui.ext.compositeSurfaceElevation
+import bruhcollective.itaysonlab.jetispot.ui.hub.LocalPlayerServiceManager
 import bruhcollective.itaysonlab.jetispot.ui.hub.clickableHub
 import bruhcollective.itaysonlab.jetispot.ui.shared.PreviewableAsyncImage
 import com.spotify.metadata.Metadata
@@ -35,15 +39,23 @@ import java.util.*
 fun EpisodeListItem(
     item: HubItem
 ) {
-    val episode = remember { item.custom!!["episode"] as Metadata.Episode }
-    val imageUrl =
-        remember { SpUtils.getImageUrl(episode.coverImage.imageList.first { it.size == Metadata.Image.Size.DEFAULT }.fileId) }
-    val formattedDuration = remember { DateUtils.formatElapsedTime(episode.duration / 1000L) }
-    val formattedPublishDate = remember {
+    val episode = remember(item) { item.custom!!["episode"] as Metadata.Episode }
+    val episodeUri = remember(item) { item.custom?.get("episodeUri") as? String }
+    val playerManager = LocalPlayerServiceManager.current
+    val isCurrentEpisode = !episodeUri.isNullOrEmpty() && playerManager?.currentTrack?.value?.id == episodeUri
+    val isPlayingEpisode = isCurrentEpisode && playerManager?.playbackState?.value == SpPlayerServiceManager.PlaybackState.Playing
+
+    val imageUrl = remember(episode) {
+        val fileId = episode.coverImage.imageList.firstOrNull { it.size == Metadata.Image.Size.DEFAULT }?.fileId
+            ?: episode.coverImage.imageList.firstOrNull()?.fileId
+        SpUtils.getImageUrl(fileId)
+    }
+    val formattedDuration = remember(episode) { DateUtils.formatElapsedTime(episode.duration / 1000L) }
+    val formattedPublishDate = remember(episode) {
         DateFormat.getDateInstance().format(Calendar.getInstance().apply {
             set(
                 episode.publishTime.year,
-                episode.publishTime.month,
+                (episode.publishTime.month - 1).coerceIn(0, 11),
                 episode.publishTime.day,
                 episode.publishTime.hour,
                 episode.publishTime.minute
@@ -138,13 +150,19 @@ fun EpisodeListItem(
 
             Box(
                 Modifier
-                    .clickableHub(item)
+                    .then(
+                        if (isCurrentEpisode && playerManager != null) {
+                            Modifier.clickable { playerManager.playPause() }
+                        } else {
+                            Modifier.clickableHub(item)
+                        }
+                    )
                     .size(28.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.primary)
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.PlayArrow,
+                    imageVector = if (isPlayingEpisode) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     tint = MaterialTheme.colorScheme.onPrimary,
                     contentDescription = null,
                     modifier = Modifier

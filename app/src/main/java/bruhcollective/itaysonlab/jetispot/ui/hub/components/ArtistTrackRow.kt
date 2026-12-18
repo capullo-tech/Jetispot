@@ -4,13 +4,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import bruhcollective.itaysonlab.jetispot.core.objs.hub.HubEvent
 import bruhcollective.itaysonlab.jetispot.core.objs.hub.HubItem
+import bruhcollective.itaysonlab.jetispot.ui.hub.LocalPlayerServiceManager
 import bruhcollective.itaysonlab.jetispot.ui.hub.clickableHub
 import bruhcollective.itaysonlab.jetispot.ui.shared.MediumText
 import bruhcollective.itaysonlab.jetispot.ui.shared.PreviewableAsyncImage
@@ -20,15 +23,23 @@ import bruhcollective.itaysonlab.jetispot.ui.shared.Subtext
 fun ArtistTrackRow(
     item: HubItem
 ) {
+    val playerManager = LocalPlayerServiceManager.current
+    val trackUri = (item.events?.click as? HubEvent.PlayFromContext)?.data?.let {
+        it.player.options?.skip_to?.track_uri ?: it.uri
+    }
+    val isPlayingTrack = !trackUri.isNullOrEmpty() && playerManager?.currentTrack?.value?.id == trackUri
+
     Row(
       Modifier
         .clickableHub(item)
         .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         Text(
-            text = (item.custom!!["rowNumber"] as Double).toInt().toString(), modifier = Modifier
-            .align(Alignment.CenterVertically)
-            .padding(end = 16.dp)
+            text = (item.custom!!["rowNumber"] as Double).toInt().toString(),
+            color = if (isPlayingTrack) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier
+                .align(Alignment.CenterVertically)
+                .padding(end = 16.dp)
         )
 
         PreviewableAsyncImage(
@@ -47,7 +58,11 @@ fun ArtistTrackRow(
 
             if (!item.text?.title.isNullOrEmpty()) {
                 drawnTitle = true
-                MediumText(item.text!!.title!!, fontWeight = FontWeight.Normal)
+                MediumText(
+                    item.text!!.title!!,
+                    fontWeight = if (isPlayingTrack) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (isPlayingTrack) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                )
             }
 
             if (!item.text?.subtitle.isNullOrEmpty()) {

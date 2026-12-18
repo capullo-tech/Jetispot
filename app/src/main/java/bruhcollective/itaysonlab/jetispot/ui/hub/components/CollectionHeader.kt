@@ -21,12 +21,14 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import bruhcollective.itaysonlab.jetispot.R
+import bruhcollective.itaysonlab.jetispot.core.SpPlayerServiceManager
 import bruhcollective.itaysonlab.jetispot.core.collection.db.LocalCollectionDao
 import bruhcollective.itaysonlab.jetispot.core.collection.db.model2.CollectionContentFilter
 import bruhcollective.itaysonlab.jetispot.core.objs.hub.HubItem
 import bruhcollective.itaysonlab.jetispot.ui.ext.compositeSurfaceElevation
 import bruhcollective.itaysonlab.jetispot.ui.hub.HubScreenDelegate
 import bruhcollective.itaysonlab.jetispot.ui.hub.LocalHubScreenDelegate
+import bruhcollective.itaysonlab.jetispot.ui.hub.LocalPlayerServiceManager
 import bruhcollective.itaysonlab.jetispot.ui.screens.hub.CollectionViewModel
 import bruhcollective.itaysonlab.jetispot.ui.shared.MediumText
 import bruhcollective.itaysonlab.jetispot.ui.shared.Subtext
@@ -154,6 +156,12 @@ fun CollectionHeader(
 
       Spacer(Modifier.weight(1f))
 
+      val playerManager = LocalPlayerServiceManager.current
+      val isCollectionActive = playerManager?.currentContextUri?.value?.contains(":collection") == true &&
+        playerManager.playbackState.value != SpPlayerServiceManager.PlaybackState.Idle
+      val isCollectionPlaying = isCollectionActive &&
+        playerManager?.playbackState?.value == SpPlayerServiceManager.PlaybackState.Playing
+
       Box(Modifier.size(48.dp)) {
         Box(
           Modifier
@@ -161,11 +169,15 @@ fun CollectionHeader(
             .size(48.dp)
             .background(MaterialTheme.colorScheme.primary)
             .clickable {
-
+              if (isCollectionActive && playerManager != null) {
+                playerManager.playPause()
+              } else {
+                delegate.sendCustomCommand(scope, CollectionViewModel.Command.Play)
+              }
             }
         ) {
           Icon(
-            imageVector = Icons.Rounded.PlayArrow,
+            imageVector = if (isCollectionPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
             tint = MaterialTheme.colorScheme.onPrimary,
             contentDescription = null,
             modifier = Modifier

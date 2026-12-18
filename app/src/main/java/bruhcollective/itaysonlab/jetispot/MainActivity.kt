@@ -36,6 +36,7 @@ import bruhcollective.itaysonlab.jetispot.core.SpPlayerServiceManager
 import bruhcollective.itaysonlab.jetispot.core.SpSessionManager
 import bruhcollective.itaysonlab.jetispot.ui.AppNavigation
 import bruhcollective.itaysonlab.jetispot.ui.ext.compositeSurfaceElevation
+import bruhcollective.itaysonlab.jetispot.ui.hub.LocalPlayerServiceManager
 import bruhcollective.itaysonlab.jetispot.ui.navigation.LocalNavigationController
 import bruhcollective.itaysonlab.jetispot.ui.navigation.NavigationController
 import bruhcollective.itaysonlab.jetispot.ui.screens.Screen
@@ -61,13 +62,15 @@ class MainActivity : ComponentActivity() {
     lateinit var playerServiceManager: SpPlayerServiceManager
 
     private var provider: (() -> NavController)? = null
+    private var openPlayerRequestId by mutableStateOf(0)
 
-    /*
-    override fun onNewIntent(intent: Intent?) {
+    override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        provider?.invoke()?.handleDeepLink(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra("openPlayer", false)) {
+            openPlayerRequestId++
+        }
     }
-     */
 
     override fun onStart() {
         super.onStart()
@@ -100,6 +103,10 @@ class MainActivity : ComponentActivity() {
             )
         )
         super.onCreate(savedInstanceState)
+
+        if (intent?.getBooleanExtra("openPlayer", false) == true) {
+            openPlayerRequestId++
+        }
 
         if (sessionManager.hasStoredCredentials()) {
             playerServiceManager.restoreLastPlayback()
@@ -145,6 +152,14 @@ class MainActivity : ComponentActivity() {
 
                 val bsVisible =
                     !hidePlayerForRoute && playerServiceManager.playbackState.value != SpPlayerServiceManager.PlaybackState.Idle
+
+                var handledOpenPlayerRequestId by remember { mutableStateOf(0) }
+                LaunchedEffect(openPlayerRequestId, bsVisible) {
+                    if (openPlayerRequestId > handledOpenPlayerRequestId && bsVisible) {
+                        handledOpenPlayerRequestId = openPlayerRequestId
+                        bsState.bottomSheetState.expand()
+                    }
+                }
                 val bsPeek by animateDpAsState(
                     if (bsVisible) 80.dp + 72.dp + navBarHeightDp else 0.dp, label = ""
                 )
@@ -206,7 +221,8 @@ class MainActivity : ComponentActivity() {
 
                 CompositionLocalProvider(
                     LocalNavigationController provides lambdaNavController,
-                    LocalNowPlayingExpanded provides nowPlayingExpanded
+                    LocalNowPlayingExpanded provides nowPlayingExpanded,
+                    LocalPlayerServiceManager provides playerServiceManager,
                 ) {
                     ModalBottomSheetLayout(bottomSheetNavigator = bottomSheetNavigator) {
                         Scaffold(

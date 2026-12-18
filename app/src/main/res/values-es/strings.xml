@@ -57,6 +57,9 @@
     <string name="playing_src_album">Reproduciendo desde un álbum</string>
     <string name="playing_src_artist">Reproduciendo desde un artista</string>
     <string name="playing_src_playlist">Reproduciendo desde una lista de reproducción</string>
+    <string name="playing_src_station">Reproduciendo desde radio</string>
+    <string name="playing_src_track">Reproduciendo canción</string>
+    <string name="playing_src_show">Reproduciendo desde podcast</string>
     <string name="playing_src_unknown">Reproduciendo desde un origen desconocido</string>
     <string name="liked_songs">Canciones que te gustan</string>
     <string name="new_episodes">Nuevos episodios</string>

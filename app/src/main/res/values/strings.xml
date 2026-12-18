@@ -89,6 +89,9 @@
     <string name="playing_src_album">playing from album</string>
     <string name="playing_src_artist">playing from artist</string>
     <string name="playing_src_playlist">playing from playlist</string>
+    <string name="playing_src_station">playing from radio</string>
+    <string name="playing_src_track">playing song</string>
+    <string name="playing_src_show">playing from podcast</string>
     <string name="playing_src_unknown">playing from unknown source</string>
 
     <string name="liked_songs">Liked Songs</string>

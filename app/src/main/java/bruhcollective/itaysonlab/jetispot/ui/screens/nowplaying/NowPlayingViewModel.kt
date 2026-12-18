@@ -14,6 +14,8 @@ import androidx.lifecycle.ViewModel
 import bruhcollective.itaysonlab.jetispot.R
 import bruhcollective.itaysonlab.jetispot.core.SpPlayerServiceManager
 import bruhcollective.itaysonlab.jetispot.core.api.SpPartnersApi
+import bruhcollective.itaysonlab.jetispot.core.collection.SpCollectionManager
+import bruhcollective.itaysonlab.jetispot.core.collection.db.LocalCollectionDao
 import bruhcollective.itaysonlab.jetispot.core.lyrics.SpLyricsController
 import bruhcollective.itaysonlab.jetispot.core.util.SpUtils
 import bruhcollective.itaysonlab.jetispot.ui.ext.blendWith
@@ -23,13 +25,16 @@ import com.spotify.metadata.Metadata
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.*
 import xyz.gianlu.librespot.common.Utils
+import xyz.gianlu.librespot.metadata.TrackId
 import javax.inject.Inject
 
 @HiltViewModel
 class NowPlayingViewModel @Inject constructor(
   private val spPlayerServiceManager: SpPlayerServiceManager,
   private val spPartnersApi: SpPartnersApi,
-  val spLyricsController: SpLyricsController
+  val spLyricsController: SpLyricsController,
+  private val localCollectionDao: LocalCollectionDao,
+  private val spCollectionManager: SpCollectionManager,
 ) : ViewModel(), SpPlayerServiceManager.ServiceExtraListener, CoroutineScope by MainScope() {
   // ui states
   var queueButtonParams by mutableStateOf(Offset.Zero)
@@ -43,7 +48,10 @@ class NowPlayingViewModel @Inject constructor(
   val currentContextUri get() = spPlayerServiceManager.currentContextUri
   val currentQueue get() = spPlayerServiceManager.currentQueue
   val currentQueuePosition get() = spPlayerServiceManager.currentQueuePosition
+  val shuffleEnabled get() = spPlayerServiceManager.shuffleEnabled
+  val repeatMode get() = spPlayerServiceManager.repeatMode
   val currentBgColor = mutableStateOf(Color.Transparent)
+  val isCurrentTrackLiked = mutableStateOf(false)
 
   // ui bridges
   var uiOnTrackIndexChanged: (Int) -> Unit = {}
@@ -51,6 +59,7 @@ class NowPlayingViewModel @Inject constructor(
   // caches
   private val imageCache = LruCache<String, Color>(10)
   private var imageColorTask: Job? = null
+  private var likedTrackJob: Job? = null
 
   private fun getCurrentTrackAsMetadata(): Metadata.Track? =
     currentQueue.value.getOrNull(currentQueuePosition.value)
@@ -59,11 +68,46 @@ class NowPlayingViewModel @Inject constructor(
   fun togglePlayPause() = spPlayerServiceManager.playPause()
   fun skipNext() = spPlayerServiceManager.skipNext()
   fun seekTo(ms: Long) = spPlayerServiceManager.seekTo(ms)
+  fun skipToQueueIndex(index: Int) = spPlayerServiceManager.skipToQueueIndex(index)
+  fun toggleShuffle() = spPlayerServiceManager.toggleShuffle()
+  fun cycleRepeatMode() = spPlayerServiceManager.cycleRepeatMode()
+
+  fun observeLikedState(trackUri: String) {
+    likedTrackJob?.cancel()
+    if (!trackUri.startsWith("spotify:track:")) {
+      isCurrentTrackLiked.value = false
+      return
+    }
+    val hexId = runCatching { TrackId.fromUri(trackUri).hexId() }.getOrNull()
+    if (hexId == null) {
+      isCurrentTrackLiked.value = false
+      return
+    }
+    likedTrackJob = launch {
+      localCollectionDao.subscribeOnTrack(hexId).collect { list ->
+        isCurrentTrackLiked.value = list.isNotEmpty()
+      }
+    }
+  }
+
+  fun toggleCurrentTrackLiked() {
+    val uri = currentTrack.value.id
+    if (!uri.startsWith("spotify:track:")) return
+    isCurrentTrackLiked.value = !isCurrentTrackLiked.value
+    launch(Dispatchers.IO) {
+      runCatching { spCollectionManager.toggle(uri) }
+    }
+  }
 
   @OptIn(ExperimentalMaterialApi::class)
   fun navigateToSource(scope: CoroutineScope, sheetState: BottomSheetState, navigationController: NavigationController) {
+    val uri = currentContextUri.value
+    if (uri.isEmpty()) return
+    val parts = uri.split(":").drop(1).let { if (it.firstOrNull() == "user") it.drop(2) else it }
+    val navigable = parts.firstOrNull() in setOf("collection", "playlist", "album", "artist", "show")
+    if (!navigable) return
     scope.launch { sheetState.collapse() }
-    navigationController.navigate(currentContextUri.value)
+    navigationController.navigate(uri)
   }
   @OptIn(ExperimentalMaterialApi::class)
   fun navigateToArtist(scope: CoroutineScope, sheetState: BottomSheetState, navigationController: NavigationController) {
@@ -81,6 +125,8 @@ class NowPlayingViewModel @Inject constructor(
   }
 
   override fun onCleared() {
+    likedTrackJob?.cancel()
+    imageColorTask?.cancel()
     spPlayerServiceManager.unregisterExtra(this)
   }
 
@@ -116,13 +162,20 @@ class NowPlayingViewModel @Inject constructor(
       "album" -> R.string.playing_src_album
       "artist" -> R.string.playing_src_artist
       "search" -> R.string.playing_src_search
+      "station" -> R.string.playing_src_station
+      "track" -> R.string.playing_src_track
+      "show", "episode" -> R.string.playing_src_show
       else -> R.string.playing_src_unknown
     }
   }
 
   fun getHeaderText(context: Context): String {
+    val uri = currentContextUri.value
     return when {
-      currentContextUri.value.contains("collection") -> context.getString(R.string.liked_songs)
+      uri.contains("collection") -> context.getString(R.string.liked_songs)
+      uri.startsWith("spotify:track:") -> currentContext.value.ifEmpty { currentTrack.value.album }
+      uri.startsWith("spotify:album:") -> currentContext.value.ifEmpty { currentTrack.value.album }
+      uri.startsWith("spotify:station:") -> currentContext.value.ifEmpty { currentTrack.value.album }
       else -> currentContext.value
     }
   }

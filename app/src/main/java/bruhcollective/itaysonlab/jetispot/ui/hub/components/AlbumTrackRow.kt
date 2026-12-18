@@ -3,11 +3,14 @@ package bruhcollective.itaysonlab.jetispot.ui.hub.components
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import bruhcollective.itaysonlab.jetispot.core.objs.hub.HubEvent
 import bruhcollective.itaysonlab.jetispot.core.objs.hub.HubItem
+import bruhcollective.itaysonlab.jetispot.ui.hub.LocalPlayerServiceManager
 import bruhcollective.itaysonlab.jetispot.ui.hub.clickableHub
 import bruhcollective.itaysonlab.jetispot.ui.shared.MediumText
 import bruhcollective.itaysonlab.jetispot.ui.shared.Subtext
@@ -16,6 +19,12 @@ import bruhcollective.itaysonlab.jetispot.ui.shared.Subtext
 fun AlbumTrackRow(
     item: HubItem
 ) {
+    val playerManager = LocalPlayerServiceManager.current
+    val trackUri = (item.events?.click as? HubEvent.PlayFromContext)?.data?.let {
+        it.player.options?.skip_to?.track_uri ?: it.uri
+    }
+    val isPlayingTrack = !trackUri.isNullOrEmpty() && playerManager?.currentTrack?.value?.id == trackUri
+
     Column(
       Modifier
         .clickableHub(item)
@@ -26,7 +35,11 @@ fun AlbumTrackRow(
 
         if (!item.text?.title.isNullOrEmpty()) {
             drawnTitle = true
-            MediumText(item.text!!.title!!, fontWeight = FontWeight.Normal)
+            MediumText(
+                item.text!!.title!!,
+                fontWeight = if (isPlayingTrack) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (isPlayingTrack) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            )
         }
 
         if (!item.text?.subtitle.isNullOrEmpty()) {
