@@ -191,7 +191,21 @@ private fun ControlsMainButtons(
     queueOpened: Boolean,
     setQueueOpened: (Boolean) -> Unit,
 ) {
-    Row(Modifier.padding(horizontal = 14.dp)) {
+    val trackId = viewModel.currentTrack.value.id
+    LaunchedEffect(trackId) {
+        viewModel.observeLikedState(trackId)
+    }
+
+    val isLiked = viewModel.isCurrentTrackLiked.value
+    val isShuffling = viewModel.shuffleEnabled.value
+    val repeatMode = viewModel.repeatMode.value
+
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Surface(color = oppositeColorOfSystem(if (!isSystemInDarkTheme()) 0.75f else 1f), modifier = Modifier
             .clip(CircleShape)
             .clickable(
@@ -208,26 +222,26 @@ private fun ControlsMainButtons(
                     .align(Alignment.CenterVertically)
             )
         }
-        
-        Spacer(modifier = Modifier.width(16.dp))
+
+        Spacer(modifier = Modifier.width(12.dp))
 
         IconButton(
             onClick = { viewModel.skipPrevious() },
             modifier = Modifier
                 .clip(CircleShape)
-                .size(42.dp),
+                .size(40.dp),
             colors = IconButtonDefaults.iconButtonColors(containerColor = oppositeColorOfSystem(0.2f), contentColor = oppositeColorOfSystem(1f))
         ) {
             Icon(imageVector = Icons.Rounded.SkipPrevious, contentDescription = null)
         }
 
-        Spacer(modifier = Modifier.width(16.dp))
+        Spacer(modifier = Modifier.width(12.dp))
 
         IconButton(
             onClick = { viewModel.skipNext() },
             modifier = Modifier
                 .clip(CircleShape)
-                .size(42.dp),
+                .size(40.dp),
             colors = IconButtonDefaults.iconButtonColors(containerColor = oppositeColorOfSystem(0.2f), contentColor = oppositeColorOfSystem(1f))
         ) {
             Icon(imageVector = Icons.Rounded.SkipNext, contentDescription = null)
@@ -236,22 +250,63 @@ private fun ControlsMainButtons(
         Spacer(modifier = Modifier.weight(1f))
 
         IconButton(
-            onClick = { },
+            onClick = { viewModel.toggleShuffle() },
             modifier = Modifier
                 .clip(CircleShape)
-                .size(42.dp),
-            colors = IconButtonDefaults.iconButtonColors(containerColor = oppositeColorOfSystem(0.2f), contentColor = oppositeColorOfSystem(1f))
+                .size(36.dp),
+            colors = IconButtonDefaults.iconButtonColors(
+                containerColor = if (isShuffling) oppositeColorOfSystem(0.25f) else Color.Transparent,
+                contentColor = oppositeColorOfSystem(if (isShuffling) 1f else 0.65f),
+            )
         ) {
-            Icon(imageVector = Icons.Rounded.FavoriteBorder, contentDescription = null)
+            Icon(imageVector = Icons.Rounded.Shuffle, contentDescription = null, modifier = Modifier.size(20.dp))
         }
 
-        Spacer(modifier = Modifier.width(16.dp))
+        Spacer(modifier = Modifier.width(4.dp))
+
+        IconButton(
+            onClick = { viewModel.cycleRepeatMode() },
+            modifier = Modifier
+                .clip(CircleShape)
+                .size(36.dp),
+            colors = IconButtonDefaults.iconButtonColors(
+                containerColor = if (repeatMode != SpPlayerServiceManager.RepeatMode.None) oppositeColorOfSystem(0.25f) else Color.Transparent,
+                contentColor = oppositeColorOfSystem(if (repeatMode != SpPlayerServiceManager.RepeatMode.None) 1f else 0.65f),
+            )
+        ) {
+            Icon(
+                imageVector = if (repeatMode == SpPlayerServiceManager.RepeatMode.Track) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+
+        Spacer(modifier = Modifier.width(4.dp))
+
+        IconButton(
+            onClick = { viewModel.toggleCurrentTrackLiked() },
+            modifier = Modifier
+                .clip(CircleShape)
+                .size(38.dp),
+            colors = IconButtonDefaults.iconButtonColors(
+                containerColor = oppositeColorOfSystem(0.2f),
+                contentColor = oppositeColorOfSystem(1f),
+            )
+        ) {
+            Icon(
+                imageVector = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+
+        Spacer(modifier = Modifier.width(6.dp))
 
         IconButton(
             onClick = { setQueueOpened(!queueOpened) },
             modifier = Modifier
                 .clip(CircleShape)
-                .size(42.dp)
+                .size(38.dp)
                 .onGloballyPositioned { coords ->
                     viewModel.queueButtonParams = coords.positionInRoot()
                 },

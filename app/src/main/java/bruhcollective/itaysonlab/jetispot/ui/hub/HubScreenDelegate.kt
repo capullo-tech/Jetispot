@@ -5,6 +5,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import bruhcollective.itaysonlab.jetispot.core.SpPlayerServiceManager
 import bruhcollective.itaysonlab.jetispot.core.objs.player.PlayFromContextData
 import kotlinx.coroutines.CoroutineScope
 
@@ -22,3 +23,4 @@ interface HubScreenDelegate {
 }
 
 val LocalHubScreenDelegate = staticCompositionLocalOf<HubScreenDelegate> { error("HubScreenDelegate should be initialized") }
+val LocalPlayerServiceManager = staticCompositionLocalOf<SpPlayerServiceManager?> { null }
