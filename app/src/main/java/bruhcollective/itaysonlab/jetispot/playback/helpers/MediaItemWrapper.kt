@@ -10,6 +10,7 @@ class MediaItemWrapper(
 ) {
   val hasMetadata get() = item != null
 
+  val id get() = item?.metadata?.getString(MediaMetadata.METADATA_KEY_MEDIA_ID) ?: ""
   val title get() = item?.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: "Unknown Title"
   val artist get() = item?.metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: "Unknown Artist"
   val album get() = item?.metadata?.getString(MediaMetadata.METADATA_KEY_ALBUM) ?: "Unknown Album"

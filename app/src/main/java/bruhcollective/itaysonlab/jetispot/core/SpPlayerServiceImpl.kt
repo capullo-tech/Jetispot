@@ -58,6 +58,7 @@ class SpPlayerServiceImpl(
 
   override fun onConnected(controller: MediaController, allowedCommands: SessionCommandGroup) {
     controllerConnectingSince = 0L
+    syncModesFromController(controller)
     if (pendingServiceInits.isNotEmpty()) {
       val queued = pendingServiceInits.toList()
       pendingServiceInits.clear()
@@ -200,6 +201,25 @@ class SpPlayerServiceImpl(
 
   override fun onSeekCompleted(controller: MediaController, position: Long) {
     updateProgress(position, force = true)
+  }
+
+  override fun onShuffleModeChanged(controller: MediaController, shuffleMode: Int) {
+    manager.shuffleEnabled.value = shuffleMode == SessionPlayer.SHUFFLE_MODE_ALL
+  }
+
+  override fun onRepeatModeChanged(controller: MediaController, repeatMode: Int) {
+    manager.repeatMode.value = when (repeatMode) {
+      SessionPlayer.REPEAT_MODE_ONE -> SpPlayerServiceManager.RepeatMode.Track
+      SessionPlayer.REPEAT_MODE_ALL -> SpPlayerServiceManager.RepeatMode.Context
+      else -> SpPlayerServiceManager.RepeatMode.None
+    }
+  }
+
+  private fun syncModesFromController(controller: MediaController) {
+    if (manager.isResumeInFlight) return
+    if (controller.playerState == SessionPlayer.PLAYER_STATE_IDLE) return
+    onShuffleModeChanged(controller, controller.shuffleMode)
+    onRepeatModeChanged(controller, controller.repeatMode)
   }
 
   private fun updateProgress(position: Long, force: Boolean = false) {

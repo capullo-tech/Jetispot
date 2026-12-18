@@ -11,13 +11,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.core.util.Pair
+import androidx.media2.common.SessionPlayer
 import bruhcollective.itaysonlab.jetispot.core.lyrics.SpLyricsController
 import bruhcollective.itaysonlab.jetispot.core.lyrics.SpLyricsRequester
-import bruhcollective.itaysonlab.jetispot.core.objs.player.PfcContextData
-import bruhcollective.itaysonlab.jetispot.core.objs.player.PfcContextMetadata
-import bruhcollective.itaysonlab.jetispot.core.objs.player.PfcOptSkipTo
 import bruhcollective.itaysonlab.jetispot.core.objs.player.PfcOptions
-import bruhcollective.itaysonlab.jetispot.core.objs.player.PfcStateOptions
 import bruhcollective.itaysonlab.jetispot.core.objs.player.PlayFromContextData
 import bruhcollective.itaysonlab.jetispot.core.objs.player.PlayFromContextPlayerData
 import bruhcollective.itaysonlab.jetispot.playback.helpers.MediaItemWrapper
@@ -84,6 +81,8 @@ class SpPlayerServiceManager @Inject constructor(
   val currentContextUri = mutableStateOf("")
   val currentQueue = mutableStateOf<List<Metadata.Track>>(emptyList())
   val currentQueuePosition = mutableStateOf(0)
+  val shuffleEnabled = mutableStateOf(false)
+  val repeatMode = mutableStateOf(RepeatMode.None)
 
   @JvmInline
   value class PlaybackProgress(
@@ -146,6 +145,12 @@ class SpPlayerServiceManager @Inject constructor(
       currentTrack.value = MediaItemWrapper(item)
       currentContext.value = snapshot.contextDescription
       currentContextUri.value = snapshot.contextUri
+      shuffleEnabled.value = snapshot.shuffle
+      repeatMode.value = when {
+        snapshot.repeatTrack -> RepeatMode.Track
+        snapshot.repeatContext -> RepeatMode.Context
+        else -> RepeatMode.None
+      }
       setRestoredProgress(snapshot.positionMs, snapshot.durationMs)
       playbackState.value = PlaybackState.Paused
 
@@ -190,23 +195,8 @@ class SpPlayerServiceManager @Inject constructor(
   private fun resumePending(snapshot: LastPlaybackStore.Snapshot, then: String? = null) {
     resumeInFlightSince = SystemClock.elapsedRealtime().coerceAtLeast(1L)
 
-    val data = PlayFromContextPlayerData(
-      context = PfcContextData(
-        url = "context://${snapshot.contextUri}",
-        uri = snapshot.contextUri,
-        metadata = snapshot.contextDescription.takeIf { it.isNotEmpty() }?.let { PfcContextMetadata(context_description = it) }
-      ),
-      options = PfcOptions(
-        skip_to = snapshot.trackUri.takeIf { it.isNotEmpty() }?.let { PfcOptSkipTo(track_uri = it) },
-        player_options_override = PfcStateOptions(
-          shuffling_context = snapshot.shuffle,
-          repeating_context = snapshot.repeatContext,
-          repeating_track = snapshot.repeatTrack,
-        ),
-        // Skipping away makes the saved position moot
-        seek_to = snapshot.positionMs.takeIf { then == null && it > 0L },
-      )
-    )
+    // Skipping away makes the saved position moot
+    val data = snapshot.toPlayFromContextPlayerData(includeSeek = then == null)
 
     impl.awaitService {
       Log.i("SpPlayerServiceManager", "Resuming ${snapshot.trackUri.ifEmpty { snapshot.contextUri }} in ${snapshot.contextUri} at ${snapshot.positionMs}ms")
@@ -279,6 +269,51 @@ class SpPlayerServiceManager @Inject constructor(
     impl.awaitService { this.skipToPreviousPlaylistItem() }
   }
 
+  fun skipToQueueIndex(index: Int) {
+    if (isResumeInFlight || queueIsRestoredStub) return
+    if (index !in currentQueue.value.indices) return
+    impl.awaitService { this.skipToPlaylistItem(index) }
+  }
+
+  fun toggleShuffle() {
+    val next = !shuffleEnabled.value
+    shuffleEnabled.value = next
+    pendingResume?.let { snapshot ->
+      pendingResume = snapshot.copy(shuffle = next)
+      if (snapshot.isFromLocalStore) {
+        lastPlaybackStore.savePlayerOptions(next, snapshot.repeatContext, snapshot.repeatTrack)
+      }
+      return
+    }
+    impl.awaitService {
+      setShuffleMode(if (next) SessionPlayer.SHUFFLE_MODE_ALL else SessionPlayer.SHUFFLE_MODE_NONE)
+    }
+  }
+
+  fun cycleRepeatMode() {
+    val next = when (repeatMode.value) {
+      RepeatMode.None -> RepeatMode.Context
+      RepeatMode.Context -> RepeatMode.Track
+      RepeatMode.Track -> RepeatMode.None
+    }
+    repeatMode.value = next
+    pendingResume?.let { snapshot ->
+      val repeatContext = next == RepeatMode.Context
+      val repeatTrack = next == RepeatMode.Track
+      pendingResume = snapshot.copy(repeatContext = repeatContext, repeatTrack = repeatTrack)
+      if (snapshot.isFromLocalStore) {
+        lastPlaybackStore.savePlayerOptions(snapshot.shuffle, repeatContext, repeatTrack)
+      }
+      return
+    }
+    val sessionMode = when (next) {
+      RepeatMode.None -> SessionPlayer.REPEAT_MODE_NONE
+      RepeatMode.Context -> SessionPlayer.REPEAT_MODE_ALL
+      RepeatMode.Track -> SessionPlayer.REPEAT_MODE_ONE
+    }
+    impl.awaitService { setRepeatMode(sessionMode) }
+  }
+
   fun seekTo(ms: Long) {
     if (isResumeInFlight) return
     pendingResume?.let { snapshot ->
@@ -301,6 +336,10 @@ class SpPlayerServiceManager @Inject constructor(
 
   enum class PlaybackState {
     Idle, Playing, Paused
+  }
+
+  enum class RepeatMode {
+    None, Context, Track
   }
 
   // for extra UI updates

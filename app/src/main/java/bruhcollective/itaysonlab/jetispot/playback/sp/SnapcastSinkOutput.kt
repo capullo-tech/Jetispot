@@ -32,6 +32,7 @@ class SnapcastSinkOutput : SinkOutput {
             throw SinkException("Unsupported channel count: ${format.channels}", null)
         }
         active = true
+        SnapcastManager.onAudioOutputStarted()
         Log.i(TAG, "SnapcastSinkOutput started (${format.sampleRate.toInt()}:${format.sampleSizeInBits}:${format.channels})")
         return true
     }
