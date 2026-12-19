@@ -17,6 +17,7 @@ import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
 import retrofit2.converter.protobuf.ProtoConverterFactory
 import java.util.*
+import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
 
 @Module
@@ -91,6 +92,37 @@ object ApiModule {
   @Provides
   @Singleton
   fun provideColorLyricsApi(retrofit: Retrofit): SpColorLyricsApi = retrofit.create("https://spclient.wg.spotify.com")
+
+  @Provides
+  @Singleton
+  fun provideLrcLibApi(moshi: Moshi): LrcLibApi {
+    val client = OkHttpClient.Builder().apply {
+      connectTimeout(5, TimeUnit.SECONDS)
+      readTimeout(5, TimeUnit.SECONDS)
+      writeTimeout(5, TimeUnit.SECONDS)
+      addInterceptor { chain ->
+        val req = chain.request().newBuilder()
+          .header(
+            "User-Agent",
+            "Jetispot/${BuildConfig.VERSION_NAME} (https://github.com/capullo-tech/Jetispot)"
+          )
+          .build()
+        chain.proceed(req)
+      }
+      if (BuildConfig.DEBUG) {
+        addInterceptor(HttpLoggingInterceptor().apply {
+          setLevel(HttpLoggingInterceptor.Level.BASIC)
+        })
+      }
+    }.build()
+
+    return Retrofit.Builder()
+      .baseUrl("https://lrclib.net")
+      .client(client)
+      .addConverterFactory(MoshiConverterFactory.create(moshi))
+      .build()
+      .create(LrcLibApi::class.java)
+  }
 
   @Provides
   @Singleton

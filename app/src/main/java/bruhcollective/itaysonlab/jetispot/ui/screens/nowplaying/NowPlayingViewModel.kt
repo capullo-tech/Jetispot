@@ -122,6 +122,10 @@ class NowPlayingViewModel @Inject constructor(
 
   init {
     spPlayerServiceManager.registerExtra(this)
+    val initialIndex = currentQueuePosition.value
+    if (initialIndex in currentQueue.value.indices) {
+      onTrackIndexChanged(initialIndex)
+    }
   }
 
   override fun onCleared() {
