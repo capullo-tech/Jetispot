@@ -21,6 +21,7 @@ class SpLyricsController @Inject constructor(
     private val base62 = Base62.createInstanceWithInvertedCharacterSet()
     private var _songJob: Job? = null
     private var lastPositionMs: Long = 0L
+    private var currentTrackId: String? = null
 
     var currentSongLine by mutableStateOf("")
         private set
@@ -38,47 +39,77 @@ class SpLyricsController @Inject constructor(
         private set
 
     fun setSong(track: com.spotify.metadata.Metadata.Track, initialPositionMs: Long = lastPositionMs) {
-        _songJob?.cancel()
         lastPositionMs = initialPositionMs
+
+        if (track.gid.isEmpty) {
+            _songJob?.cancel()
+            currentTrackId = null
+            currentSongLineIndex = -1
+            currentSongLine = ""
+            currentLyricsLines = emptyList()
+            currentLyricsSynced = false
+            currentLyricsState = LyricsState.Unavailable
+            return
+        }
+
+        val trackId = try {
+            base62.encode(track.gid.toByteArray(), 22).decodeToString()
+        } catch (e: Exception) {
+            Log.w("SpLyricsController", "Failed to encode track gid", e)
+            _songJob?.cancel()
+            currentTrackId = null
+            currentLyricsState = LyricsState.Unavailable
+            return
+        }
+
+        if (trackId == currentTrackId && (currentLyricsState == LyricsState.Ready || _songJob?.isActive == true)) {
+            setProgress(lastPositionMs)
+            return
+        }
+
+        val query = LyricsTrackQuery(
+            trackId = trackId,
+            title = track.name.orEmpty(),
+            artists = track.artistList.mapNotNull { it.name?.takeIf(String::isNotBlank) },
+            album = track.album?.name.orEmpty(),
+            durationMs = track.duration.toLong().coerceAtLeast(0L),
+            hasSpotifyLyrics = track.hasLyrics,
+        )
+
+        _songJob?.cancel()
+        currentTrackId = trackId
         _songJob = launch {
             currentSongLineIndex = -1
             currentSongLine = ""
             currentLyricsLines = emptyList()
             currentLyricsSynced = false
+            currentLyricsState = LyricsState.Loading
 
-            if (track.hasLyrics) {
-                currentLyricsState = LyricsState.Loading
+            val response = try {
+                requester.request(query)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("SpLyricsController", "Failed to load lyrics", e)
+                null
+            }
 
-                val response = try {
-                    requester.request(
-                        base62.encode(track.gid.toByteArray(), 22).decodeToString()
-                    )
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.w("SpLyricsController", "Failed to load lyrics", e)
-                    null
-                }
-
-                val lines = if (response != null && response.hasLyrics()) {
-                    response.lyrics.linesList.orEmpty()
-                } else {
-                    emptyList()
-                }
-
-                if (lines.none { it.words.isNotBlank() }) {
-                    currentLyricsLines = emptyList()
-                    currentLyricsSynced = false
-                    currentLyricsState = LyricsState.Unavailable
-                } else {
-                    currentLyricsLines = lines
-                    currentLyricsSynced = response!!.lyrics.syncType != LyricsResponse.SyncType.UNSYNCED &&
-                        lines.any { it.startTimeMs > 0L }
-                    currentLyricsState = LyricsState.Ready
-                    setProgress(lastPositionMs)
-                }
+            val lines = if (response != null && response.hasLyrics()) {
+                response.lyrics.linesList.orEmpty()
             } else {
+                emptyList()
+            }
+
+            if (lines.none { it.words.isNotBlank() }) {
+                currentLyricsLines = emptyList()
+                currentLyricsSynced = false
                 currentLyricsState = LyricsState.Unavailable
+            } else {
+                currentLyricsLines = lines
+                currentLyricsSynced = response!!.lyrics.syncType != LyricsResponse.SyncType.UNSYNCED &&
+                    lines.any { it.startTimeMs > 0L }
+                currentLyricsState = LyricsState.Ready
+                setProgress(lastPositionMs)
             }
         }
     }
