@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
@@ -151,9 +152,9 @@ fun NowPlayingFullscreenComposition(
             viewModel = viewModel,
             modifier = Modifier
                 .fillMaxSize()
-                .alpha(1f - queueProgressValue),
-            rvStateProgress = lyricsProgressValue,
-            selectedLyricIndex = viewModel.spLyricsController.currentSongLineIndex,
+                .graphicsLayer { alpha = 1f - queueProgress.value },
+            lyricsOpened = lyricsOpened,
+            rvStateProgress = { lyricsProgress.value },
             backgroundColor = viewModel.currentBgColor.value
         )
     }

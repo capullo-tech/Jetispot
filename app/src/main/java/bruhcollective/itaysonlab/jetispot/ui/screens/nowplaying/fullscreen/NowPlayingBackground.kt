@@ -1,13 +1,14 @@
 package bruhcollective.itaysonlab.jetispot.ui.screens.nowplaying.fullscreen
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -28,18 +29,22 @@ fun NowPlayingBackground(
     label = ""
   )
   val isSystemInDarkTheme = isSystemInDarkTheme()
-  Canvas(modifier) {
-    drawRect(
-      brush = Brush.radialGradient(
-        colors = listOf(dominantColorAsBg.value, if(isSystemInDarkTheme) Color.Black else Color.White),
+  val endColor = if (isSystemInDarkTheme) Color.Black else Color.White
+  Spacer(
+    modifier.drawWithCache {
+      val brush = Brush.radialGradient(
+        colors = listOf(dominantColorAsBg.value, endColor),
         center = Offset(
           x = size.width * 0.2f,
           y = size.height * 0.55f
         ),
         radius = size.width * 1.3f
       )
-    )
-  }
+      onDrawBehind {
+        drawRect(brush = brush)
+      }
+    }
+  )
 }
 
 @Composable
