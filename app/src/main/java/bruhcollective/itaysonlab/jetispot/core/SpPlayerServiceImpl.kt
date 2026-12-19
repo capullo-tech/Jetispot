@@ -258,7 +258,7 @@ class SpPlayerServiceImpl(
   }
 
   companion object {
-    private const val PROGRESS_POLL_INTERVAL_MS = 500L
+    private const val PROGRESS_POLL_INTERVAL_MS = 200L
     private const val CONTROLLER_CONNECT_TIMEOUT_MS = 10_000L
   }
 }

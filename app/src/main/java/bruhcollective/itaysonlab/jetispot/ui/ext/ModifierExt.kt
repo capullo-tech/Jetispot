@@ -2,9 +2,12 @@ package bruhcollective.itaysonlab.jetispot.ui.ext
 
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputChange
@@ -33,34 +36,45 @@ fun Modifier.fadingEdge(
     right: Dp? = null,
     bottom: Dp? = null,
 ) = this
-    .graphicsLayer(alpha = 0.99f)
+    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
     .drawWithContent {
         drawContent()
         if (top != null) {
-            drawRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        Color.Black
+            val topPx = top.toPx().coerceAtMost(size.height)
+            if (topPx > 0f) {
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            Color.Black
+                        ),
+                        startY = 0f,
+                        endY = topPx
                     ),
-                    startY = 0f,
-                    endY = top.toPx()
-                ),
-                blendMode = BlendMode.DstIn
-            )
+                    topLeft = Offset.Zero,
+                    size = Size(size.width, topPx),
+                    blendMode = BlendMode.DstIn
+                )
+            }
         }
         if (bottom != null) {
-            drawRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        Color.Black,
-                        Color.Transparent
+            val bottomPx = bottom.toPx().coerceAtMost(size.height)
+            if (bottomPx > 0f) {
+                val startY = size.height - bottomPx
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Black,
+                            Color.Transparent
+                        ),
+                        startY = startY,
+                        endY = size.height
                     ),
-                    startY = size.height - bottom.toPx(),
-                    endY = size.height
-                ),
-                blendMode = BlendMode.DstIn
-            )
+                    topLeft = Offset(0f, startY),
+                    size = Size(size.width, bottomPx),
+                    blendMode = BlendMode.DstIn
+                )
+            }
         }
         if (left != null) {
             drawRect(
