@@ -78,8 +78,6 @@ class SpPlayerManager @Inject constructor(
             else -> 3f
           })
 
-          //setVolumeSteps(100)
-          //setInitialVolume(100)
         }.build(), sessionManager.session)
         _player = created
         snapcastManager.attachPlayer(created)
@@ -109,8 +107,6 @@ class SpPlayerManager @Inject constructor(
       snapcastManager.stop()
     }
   }
-
-  //
 
   private fun <T> verifyNotMainThread (block: () -> T): T {
     if (Looper.getMainLooper() == Looper.myLooper()) throw IllegalStateException("This should be run only on the non-UI thread!")

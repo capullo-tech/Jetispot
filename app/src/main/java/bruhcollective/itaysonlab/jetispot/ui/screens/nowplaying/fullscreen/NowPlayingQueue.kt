@@ -40,7 +40,6 @@ fun NowPlayingQueue(
 ) {
     Box(modifier) {
 
-        //return the color using oppositeSystemColor function
         val color = oppositeColorOfSystem(alpha = 0.2f)
 
         Canvas(modifier = Modifier.fillMaxSize()) {

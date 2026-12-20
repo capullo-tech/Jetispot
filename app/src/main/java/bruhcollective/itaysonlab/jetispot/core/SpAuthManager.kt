@@ -32,10 +32,6 @@ class SpAuthManager @Inject constructor(
         authScope.launch { spCollectionManager.init() }
     }
 
-    /**
-     * Begins restoring the saved Spotify session in the background during Application.onCreate(),
-     * overlapping network auth with Activity/Compose initialization.
-     */
     fun prefetchStoredAuth() {
         if (!spSessionManager.hasStoredCredentials()) return
         startOrGetStoredAuth()
@@ -52,7 +48,6 @@ class SpAuthManager @Inject constructor(
             runCatching {
                 val session = createStoredSessionWithRetry()
                 spSessionManager.setSession(session)
-                // Session is ready for API calls immediately; boot Snapcast/Player & Collection scan concurrently
                 authScope.launch { spPlayerManager.createPlayer() }
                 authScope.launch { spCollectionManager.init() }
             }.fold(
@@ -69,11 +64,6 @@ class SpAuthManager @Inject constructor(
         }.also { storedAuthDeferred = it }
     }
 
-    /**
-     * Network failures (e.g. an access point resetting the connection, or apresolve being unreachable) are
-     * transient; retry them before giving up and sending the user to the login screen. Authentication errors
-     * are not retried.
-     */
     private suspend fun createStoredSessionWithRetry(): Session {
         var attempt = 0
         while (true) {

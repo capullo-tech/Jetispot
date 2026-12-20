@@ -51,7 +51,6 @@ abstract class AbsHubViewModel: ViewModel(), HubScreenDelegate {
 
       Color(android.graphics.Color.parseColor(apiResult)).also { imageCache[url] = it }
     } catch (e: Exception) {
-      // e.printStackTrace()
       Color.Transparent
     }
   }

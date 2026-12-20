@@ -18,7 +18,6 @@ package bruhcollective.itaysonlab.jetispot.ui.monet.google.scheme
 
 import bruhcollective.itaysonlab.jetispot.ui.monet.google.palettes.CorePalette
 
-/** Represents a Material color scheme, a mapping of color roles to ARGB colors. */
 data class Scheme(
   val primary: Int,
   val onPrimary: Int,

@@ -65,8 +65,6 @@ fun HubScaffold(
 
     when (state) {
         is HubState.Loaded -> {
-            // Large playlist and artist headers draw dark cover art behind the transparent toolbar
-            // and status bar; use light foreground there until content scrolls under the bar.
             val hasImageHeader = state.data.header?.component == HubComponent.LargePlaylistHeader ||
                 state.data.header?.component == HubComponent.ArtistHeader
             val overImage by remember(hasImageHeader, toolbarOptions.alwaysVisible, scrollBehavior) {

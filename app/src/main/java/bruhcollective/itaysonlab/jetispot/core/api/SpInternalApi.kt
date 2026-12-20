@@ -15,7 +15,6 @@ import retrofit2.http.*
 import spotify.popcount2.proto.Popcount2External
 import java.util.*
 
-// TODO: Leave as it right now, later separate into other interfaces
 interface SpInternalApi {
   @GET("/homeview/v1/home")
   suspend fun getHomeView(@Query("is_car_connected") carConnected: Boolean): HubResponse
@@ -63,7 +62,7 @@ interface SpInternalApi {
   @GET("/playlist/v2/user/{username}/rootlist")
   suspend fun getRootlist(
     @Path("username") username: String,
-    @Query("decorate") decorate: String = "attributes,owner", // client: revision,attributes,length,owner,capabilities
+    @Query("decorate") decorate: String = "attributes,owner",
     @Query("from") offset: Int = 0,
     @Query("length") size: Int = 120
   ): Playlist4ApiProto.SelectedListContent
@@ -90,7 +89,7 @@ interface SpInternalApi {
 
   companion object {
     fun buildDacRequestForHome (bFacet: String = "default") = DacRequest.newBuilder().apply {
-      uri = "dac:home" // dac:home-static
+      uri = "dac:home"
       featureRequest = com.google.protobuf.Any.newBuilder()
         .setTypeUrl("type.googleapis.com/com.spotify.home.dac.viewservice.v1.proto.HomeViewServiceRequest")
         .setValue(HomeViewServiceRequest.newBuilder().apply {

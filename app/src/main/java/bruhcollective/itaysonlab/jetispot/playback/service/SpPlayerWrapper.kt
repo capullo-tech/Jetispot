@@ -59,14 +59,13 @@ class SpPlayerWrapper(
 
   override fun setPlaybackSpeed(playbackSpeed: Float) = emptyFuture()
   override fun setAudioAttributes(attributes: AudioAttributesCompat) = emptyFuture()
-  override fun prepare() = emptyFuture() // no need
+  override fun prepare() = emptyFuture()
 
   override fun seekTo(position: Long) = createListenableFuture { player.seek(position.toInt()) }
 
   override fun getPlayerState() = state.playbackState
   override fun getCurrentPosition(): Long {
     val pending = state.pendingSeekPosition
-    // player.time() is -1 while the current entry has no decoder yet (still loading)
     if (pending == UNKNOWN_TIME) return player.time().toLong().coerceAtLeast(0L)
 
     if (state.playbackState != PLAYER_STATE_PLAYING) return pending
@@ -84,10 +83,6 @@ class SpPlayerWrapper(
   override fun getBufferedPosition() = UNKNOWN_TIME
   override fun getBufferingState() = state.bufferingState
 
-  /**
-   * Starved tells MediaController to stop extrapolating the position from the last report, which it otherwise does
-   * for as long as the state is PLAYING (e.g. while the next track waits on a reconnecting session).
-   */
   fun setBufferingState(bufferingState: Int) {
     if (state.bufferingState == bufferingState) return
     state.bufferingState = bufferingState

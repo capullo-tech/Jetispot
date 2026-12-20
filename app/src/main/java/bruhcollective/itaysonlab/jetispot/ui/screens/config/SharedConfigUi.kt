@@ -96,7 +96,6 @@ fun BaseConfigScreen(
   val navController = LocalNavigationController.current
   val lifecycleOwner = LocalLifecycleOwner.current
 
-  //Energy things
   val pm = remember { context.getSystemService(Context.POWER_SERVICE) as PowerManager }
   var showBatteryHint by remember { mutableStateOf(!pm.isIgnoringBatteryOptimizations(context.packageName)) }
   val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -373,7 +372,6 @@ fun ConfigSlider(
   val sliderValueWAApplied = remember { mutableStateOf(false) }
   var sliderValue by remember { mutableStateOf(sliderValueFirst) }
 
-  // a slight workaround for datastore's collectAsState initial
   if (!sliderValueWAApplied.value && initialValue.toFloat() != sliderValueFirst) {
     sliderValueWAApplied.value = true
     sliderValue = initialValue.toFloat()
@@ -460,8 +458,6 @@ fun PreferencesHint(
     }
   }
 }
-
-//
 
 sealed class ConfigItem {
   class Category(@StringRes val title: Int) : ConfigItem()

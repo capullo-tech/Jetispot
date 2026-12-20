@@ -36,11 +36,9 @@ class NowPlayingViewModel @Inject constructor(
   private val localCollectionDao: LocalCollectionDao,
   private val spCollectionManager: SpCollectionManager,
 ) : ViewModel(), SpPlayerServiceManager.ServiceExtraListener, CoroutineScope by MainScope() {
-  // ui states
   var queueButtonParams by mutableStateOf(Offset.Zero)
   var lyricsCardParams by mutableStateOf(Offset.Zero to IntSize(0, 0))
 
-  // states
   val currentTrack get() = spPlayerServiceManager.currentTrack
   val currentPosition get() = spPlayerServiceManager.playbackProgress
   val currentState get() = spPlayerServiceManager.playbackState
@@ -53,10 +51,8 @@ class NowPlayingViewModel @Inject constructor(
   val currentBgColor = mutableStateOf(Color.Transparent)
   val isCurrentTrackLiked = mutableStateOf(false)
 
-  // ui bridges
   var uiOnTrackIndexChanged: (Int) -> Unit = {}
 
-  // caches
   private val imageCache = LruCache<String, Color>(10)
   private var imageColorTask: Job? = null
   private var likedTrackJob: Job? = null
@@ -135,7 +131,6 @@ class NowPlayingViewModel @Inject constructor(
   }
 
   override fun onTrackIndexChanged(new: Int) {
-    // The index and the queue are updated separately, so they can briefly disagree
     val track = currentQueue.value.getOrNull(new) ?: return
     uiOnTrackIndexChanged.invoke(new)
 
@@ -214,7 +209,6 @@ class NowPlayingViewModel @Inject constructor(
 
       Color(android.graphics.Color.parseColor(apiResult)).also { imageCache.put(url, it) }
     } catch (e: Exception) {
-      // e.printStackTrace()
       Color.Transparent
     }
   }

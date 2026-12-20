@@ -119,15 +119,11 @@ interface LocalCollectionDao {
   @Query("DELETE FROM lcEpisodes WHERE uri IN (:uris)")
   suspend fun deleteEpisodes(vararg uris: String)
 
-  //
-
   @Query("SELECT * from lcAlbums WHERE uri = :uri")
   suspend fun getAlbum(uri: String): List<CollectionAlbum>
 
   @Query("SELECT * from lcTracks WHERE uri = :uri")
   suspend fun getTrack(uri: String): List<CollectionTrack>
-
-  // Flows
 
   @Query("SELECT * from lcArtists WHERE id = :id")
   fun subscribeOnArtist(id: String): Flow<List<CollectionArtist>>
@@ -137,8 +133,6 @@ interface LocalCollectionDao {
 
   @Query("SELECT * from lcTracks WHERE id = :id")
   fun subscribeOnTrack(id: String): Flow<List<CollectionTrack>>
-
-  // Collection: Track
 
   @Query("SELECT * from lcTracks WHERE descriptors LIKE :tag ORDER BY addedAt DESC")
   suspend fun getTracksByTag(tag: String): List<CollectionTrack>

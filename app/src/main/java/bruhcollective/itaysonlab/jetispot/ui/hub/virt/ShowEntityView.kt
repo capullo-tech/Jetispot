@@ -45,7 +45,6 @@ object ShowEntityView {
     val topics = showMetadata.podcastTopics[spId]
     val ratings = showMetadata.podcastRatings[spId]
 
-    // Spotify's SHOW_V4 response often omits episodeList; fall back to resolving the show context pages.
     val episodeUris: List<String> = show.episodeList
       .map { EpisodeId.fromHex(Utils.bytesToHex(it.gid)).toSpotifyUri() }
       .ifEmpty {

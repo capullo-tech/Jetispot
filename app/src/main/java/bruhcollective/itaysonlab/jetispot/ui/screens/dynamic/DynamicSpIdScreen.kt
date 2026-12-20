@@ -57,7 +57,6 @@ fun DynamicSpIdScreen(
       )
       "your-episodes" -> YourEpisodesScreen()
       "" -> CollectionScreen()
-      /* else -> {  TODO  } */
     }
 
     "internal" -> when (id) {

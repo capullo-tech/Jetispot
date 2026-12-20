@@ -53,7 +53,7 @@ fun AuthScreenContent(errorMessage: String? = null) {
             )
 
             Text(
-                text = "Welcome to Jetispot",//stringResource(R.string.auth_welcome),
+                text = "Welcome to Jetispot",
                 fontSize = 24.sp,
                 fontWeight = FontWeight.SemiBold
             )

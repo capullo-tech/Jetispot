@@ -103,7 +103,7 @@ object PlaylistEntityView {
       )
     )
 
-    val playlistItems = extensionResponseToHub(id, playlistTracks, mappedMetadata.tracks) // TODO attrs
+    val playlistItems = extensionResponseToHub(id, playlistTracks, mappedMetadata.tracks)
 
     return ApiPlaylist(
       playlist = playlist,

@@ -64,7 +64,7 @@ fun CollectionHeader(
       Modifier
         .padding(horizontal = 16.dp)
         .padding(top = 4.dp, bottom = 4.dp)) {
-      IconButton(onClick = { /*TODO*/ },
+      IconButton(onClick = {},
         Modifier
           .offset(y = 2.dp)
           .align(Alignment.CenterVertically)
@@ -74,7 +74,7 @@ fun CollectionHeader(
 
       Spacer(Modifier.width(20.dp))
 
-      IconButton(onClick = { /*TODO*/ },
+      IconButton(onClick = {},
         Modifier
           .offset(y = 2.dp)
           .align(Alignment.CenterVertically)

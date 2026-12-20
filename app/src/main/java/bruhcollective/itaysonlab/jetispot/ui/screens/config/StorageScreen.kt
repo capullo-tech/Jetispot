@@ -103,23 +103,19 @@ fun StorageScreen(
             .fillMaxHeight()
             .padding(padding)
         ) {
-          // 1. Large progress bar
           item("storagebar") {
             StorageHeader(state)
           }
 
-          // 2. Sub-items
           items(viewModel.types) { type ->
             StorageComponentDetail(type, type.takenSize(state))
           }
 
-          // 2-3. Header
           item("storageact") {
             Spacer(Modifier.size(8.dp))
             ConfigCategory(text = stringResource(id = R.string.storage_actions))
           }
 
-          // 3. Actions
           items(viewModel.clearActions) { type ->
             ConfigPreference(title = stringResource(id = type.title)) {
               viewModel.clearData(scope, ctx, type)
@@ -250,13 +246,11 @@ private fun MultiStateProgressIndicator(
     val width = size.width
     val height = size.height
 
-    // calc
     val othersPrcnt = others / total.toFloat()
     val appPrcnt = application / total.toFloat()
     val othersOffsetEnd = width * othersPrcnt
     val appOffsetEnd = othersOffsetEnd + (width * appPrcnt)
 
-    // OTHERS - APPLICATION - REST
     drawLine(bgTotal, Offset(0f, 0f), Offset(width, 0f), height, StrokeCap.Round)
     drawLine(bgOthers, Offset(0f, 0f), Offset(othersOffsetEnd, 0f), height, StrokeCap.Round)
     drawLine(bgApp, Offset(othersOffsetEnd, 0f), Offset(appOffsetEnd, 0f), height, StrokeCap.Round)
@@ -312,10 +306,8 @@ class StorageViewModel @Inject constructor(
           context.imageLoader.diskCache?.clear() ?: File(context.cacheDir, "image_cache").deleteRecursively()
 
           if (spSessionManager.isSignedIn()) {
-            // use internal cache manager
             spSessionManager.session.cache().clearEverything()
           } else {
-            // session is not created, we can safely delete the folder
             File(context.cacheDir, "spa_cache").deleteRecursively()
           }
         }
@@ -352,7 +344,6 @@ class StorageViewModel @Inject constructor(
       val fmtStorageFree: String = internalStorage.free.formatSize(context)
       val fmtStorageTotal: String = internalStorage.total.formatSize(context)
 
-      // UI
       private fun Long.formatSize(ctx: Context) = Formatter.formatFileSize(ctx, this)
 
       override fun equals(other: Any?): Boolean {

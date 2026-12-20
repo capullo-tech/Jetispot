@@ -18,11 +18,6 @@ package bruhcollective.itaysonlab.jetispot.ui.monet.google.utils
 
 import kotlin.math.pow
 
-/**
- * Color science utilities.
- *
- * Utility methods for color science constants and color space conversions that aren't HCT or CAM16.
- */
 object ColorUtils {
   internal val SRGB_TO_XYZ: Array<DoubleArray> = arrayOf(
     doubleArrayOf(0.41233895, 0.35762064, 0.18051042),
@@ -38,30 +33,22 @@ object ColorUtils {
 
   internal val WHITE_POINT_D65: DoubleArray = doubleArrayOf(95.047, 100.0, 108.883)
 
-  /** Converts a color from RGB components to ARGB format. */
   fun argbFromRgb(red: Int, green: Int, blue: Int): Int =
     (255 shl 24) or ((red and 255) shl 16) or ((green and 255) shl 8) or (blue and 255)
 
-  /** Converts a color from linear RGB components to ARGB format. */
   fun argbFromLinrgb(linrgb: DoubleArray): Int =
     argbFromRgb(delinearized(linrgb[0]), delinearized(linrgb[1]), delinearized(linrgb[2]))
 
-  /** Returns the alpha component of a color in ARGB format. */
   fun alphaFromArgb(argb: Int): Int = (argb shr 24) and 255
 
-  /** Returns the red component of a color in ARGB format. */
   fun redFromArgb(argb: Int): Int = (argb shr 16) and 255
 
-  /** Returns the green component of a color in ARGB format. */
   fun greenFromArgb(argb: Int): Int = (argb shr 8) and 255
 
-  /** Returns the blue component of a color in ARGB format. */
   fun blueFromArgb(argb: Int): Int = argb and 255
 
-  /** Returns whether a color in ARGB format is opaque. */
   fun isOpaque(argb: Int): Boolean = alphaFromArgb(argb) >= 255
 
-  /** Converts a color from XYZ to ARGB. */
   fun argbFromXyz(x: Double, y: Double, z: Double): Int {
     val matrix = XYZ_TO_SRGB
     val linearR = matrix[0][0] * x + matrix[0][1] * y + matrix[0][2] * z
@@ -70,7 +57,6 @@ object ColorUtils {
     return argbFromRgb(delinearized(linearR), delinearized(linearG), delinearized(linearB))
   }
 
-  /** Converts a color from ARGB to XYZ. */
   fun xyzFromArgb(argb: Int): DoubleArray {
     val r = linearized(redFromArgb(argb))
     val g = linearized(greenFromArgb(argb))
@@ -78,7 +64,6 @@ object ColorUtils {
     return MathUtils.matrixMultiply(doubleArrayOf(r, g, b), SRGB_TO_XYZ)
   }
 
-  /** Converts a color represented in Lab color space into an ARGB integer. */
   fun argbFromLab(l: Double, a: Double, b: Double): Int {
     val whitePoint = WHITE_POINT_D65
     val fy = (l + 16.0) / 116.0
@@ -90,7 +75,6 @@ object ColorUtils {
     return argbFromXyz(x, y, z)
   }
 
-  /** Converts a color from ARGB representation to L*a*b* representation. */
   fun labFromArgb(argb: Int): DoubleArray {
     val linearR = linearized(redFromArgb(argb))
     val linearG = linearized(greenFromArgb(argb))
@@ -109,22 +93,18 @@ object ColorUtils {
     return doubleArrayOf(l, a, b)
   }
 
-  /** Converts an L* value to an ARGB representation. */
   fun argbFromLstar(lstar: Double): Int {
     val component = delinearized(yFromLstar(lstar))
     return argbFromRgb(component, component, component)
   }
 
-  /** Computes the L* value of a color in ARGB representation. */
   fun lstarFromArgb(argb: Int): Double {
     val y = xyzFromArgb(argb)[1]
     return 116.0 * labF(y / 100.0) - 16.0
   }
 
-  /** Converts an L* value to a Y value. */
   fun yFromLstar(lstar: Double): Double = 100.0 * labInvf((lstar + 16.0) / 116.0)
 
-  /** Linearizes an RGB component (0..255 -> 0.0..100.0). */
   fun linearized(rgbComponent: Int): Double {
     val normalized = rgbComponent / 255.0
     return if (normalized <= 0.040449936) {
@@ -134,7 +114,6 @@ object ColorUtils {
     }
   }
 
-  /** Delinearizes an RGB component (0.0..100.0 -> 0..255). */
   fun delinearized(rgbComponent: Double): Int {
     val normalized = rgbComponent / 100.0
     val delinearized = if (normalized <= 0.0031308) {
@@ -145,7 +124,6 @@ object ColorUtils {
     return MathUtils.clampInt(0, 255, Math.round(delinearized * 255.0).toInt())
   }
 
-  /** Returns the standard white point; white on a sunny day. */
   fun whitePointD65(): DoubleArray = WHITE_POINT_D65
 
   internal fun labF(t: Double): Double {

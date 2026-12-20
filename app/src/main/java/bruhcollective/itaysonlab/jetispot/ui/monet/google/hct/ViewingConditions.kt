@@ -24,14 +24,6 @@ import kotlin.math.exp
 import kotlin.math.pow
 import kotlin.math.sqrt
 
-/**
- * In traditional color spaces, a color can be identified solely by the observer's measurement of
- * the color. Color appearance models such as CAM16 also use information about the environment where
- * the color was observed, known as the viewing conditions.
- *
- * This class caches intermediate values of the CAM16 conversion process that depend only on viewing
- * conditions, enabling speed ups.
- */
 class ViewingConditions private constructor(
   val n: Double,
   val aw: Double,
@@ -45,7 +37,6 @@ class ViewingConditions private constructor(
   internal val z: Double,
 ) {
   companion object {
-    /** sRGB-like viewing conditions. */
     val DEFAULT: ViewingConditions = make(
       whitePoint = ColorUtils.whitePointD65().copyOf(),
       adaptingLuminance = 200.0 / PI * ColorUtils.yFromLstar(50.0) / 100.0,
@@ -54,7 +45,6 @@ class ViewingConditions private constructor(
       discountingIlluminant = false,
     )
 
-    /** Create ViewingConditions from a simple, physically relevant set of parameters. */
     internal fun make(
       whitePoint: DoubleArray,
       adaptingLuminance: Double,
@@ -62,7 +52,6 @@ class ViewingConditions private constructor(
       surround: Double,
       discountingIlluminant: Boolean,
     ): ViewingConditions {
-      // Transform white point XYZ to 'cone'/'rgb' responses
       val matrix = Cam16.XYZ_TO_CAM16RGB
       val rW = whitePoint[0] * matrix[0][0] + whitePoint[1] * matrix[0][1] + whitePoint[2] * matrix[0][2]
       val gW = whitePoint[0] * matrix[1][0] + whitePoint[1] * matrix[1][1] + whitePoint[2] * matrix[1][2]

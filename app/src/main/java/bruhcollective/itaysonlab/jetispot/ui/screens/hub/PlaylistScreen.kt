@@ -22,7 +22,6 @@ fun PlaylistScreen(
 ) {
   LaunchedEffect(Unit) {
     viewModel.loadPlaylist(id)
-    // TODO: Load likes
   }
 
   HubScaffold(

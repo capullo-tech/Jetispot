@@ -139,8 +139,6 @@ fun AppNavigation(
         composable(Screen.QualityConfig.route) { QualityConfigScreen() }
         composable(Screen.NormalizationConfig.route) { NormalizationConfigScreen() }
 
-        //DIALOGS
-
         dialog(Dialog.AuthDisclaimer.route) {
             AlertDialog(onDismissRequest = { navController.popBackStack() }, icon = {
                 Icon(Icons.Rounded.Warning, null)
@@ -166,7 +164,7 @@ fun AppNavigation(
                 TextButton(onClick = {
                     navController.popBackStack()
                     authManager.reset()
-                    android.os.Process.killProcess(android.os.Process.myPid()) // TODO: maybe dynamic restart the session instances?
+                    android.os.Process.killProcess(android.os.Process.myPid())
                 }) {
                     Text(stringResource(id = R.string.logout_confirm))
                 }
@@ -176,8 +174,6 @@ fun AppNavigation(
                 }
             })
         }
-
-        //Bottom Sheet Dialogs
 
         bottomSheet(BottomSheet.JumpToArtist.route) { entry ->
             val data = remember { entry.arguments!!.getString("artistIdsAndRoles")!! }

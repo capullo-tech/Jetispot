@@ -54,7 +54,7 @@ fun ToolbarComponent2Binder(
   }, modifier = Modifier.statusBarsPadding(), windowInsets = WindowInsets(top = 0.dp), navigationIcon = {
     val navController = LocalNavigationController.current
     IconButton(onClick = {
-      navController.navigate("spotify:config") // TODO until we implement user pages
+      navController.navigate("spotify:config")
     }, modifier = Modifier.padding(start = 8.dp, end = 6.dp)) {
       PreviewableAsyncImage(imageUrl = item.profileButton.imageUri, placeholderType = "user", modifier = Modifier.size(36.dp).border(1.dp, MaterialTheme.colorScheme.onSurface, CircleShape).clip(CircleShape))
     }

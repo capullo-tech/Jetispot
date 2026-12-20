@@ -7,17 +7,13 @@ import java.util.*
 data class HubItem (
   val component: HubComponent,
   val id: String = UUID.randomUUID().toString(),
-  // types
   val text: HubText? = null,
   val children: List<HubItem>? = null,
   val images: HubImages? = null,
   val events: HubEvents? = null,
-  //
   val custom: Map<String, Any>? = null,
   val metadata: HubItemMetadata? = null
 )
-
-//
 
 @JsonClass(generateAdapter = true)
 class HubText (

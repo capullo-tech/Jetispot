@@ -44,7 +44,6 @@ class SpServiceEventsListener(
     lastPlaybackStore.saveProgress(positionMs, options.shufflingContext, options.repeatingContext, options.repeatingTrack)
   }
 
-  /** Keeps the saved position fresh while playing, so resuming after the process was killed lands close by. */
   private fun startPersistingProgress(p0: Player) {
     if (progressPersistJob?.isActive == true) return
     progressPersistJob = persistScope.launch {
@@ -114,12 +113,8 @@ class SpServiceEventsListener(
   }
 
   override fun onTrackChanged(p0: Player, p1: PlayableId, p2: MetadataWrapper?, userInitiated: Boolean) {
-    // no ID yet
   }
 
-  // librespot fires this whenever a track stops being the current one (skip, auto-advance,
-  // context end), not only when playback stops. Only treat it as "stopped" if it really is,
-  // otherwise every track change flips the session to IDLE for a moment.
   override fun onPlaybackEnded(p0: Player) {
     player.state.pendingSeekPosition = SessionPlayer.UNKNOWN_TIME
     if (p0.stateWrapper.state.isPlaying) return
@@ -146,11 +141,6 @@ class SpServiceEventsListener(
     setPlaybackState(SessionPlayer.PLAYER_STATE_PLAYING)
   }
 
-  /**
-   * Dispatches only real transitions. librespot re-fires "resumed" on every skip while already
-   * playing; forwarding that makes media2 call startForeground() with a notification that still
-   * carries the previous track, which can land after the newer notify() and leave it stale.
-   */
   private fun setPlaybackState(newState: Int) {
     if (player.state.playbackState == newState) return
     player.state.playbackState = newState
@@ -172,9 +162,6 @@ class SpServiceEventsListener(
   override fun onMetadataAvailable(p0: Player, p1: MetadataWrapper) {
     Log.d("SpService:OMA", p0.stateWrapper.state.toString())
 
-    // A track that starts mid-way (resumed session, Connect transfer) has its decoder clock at 0 until the first
-    // packets past the seek are decoded. Report librespot's own position meanwhile, or controllers would
-    // extrapolate from 0.
     val statePosition = p0.statePositionMs()
     val decoderTime = p0.time().toLong()
     if (statePosition > START_POSITION_TOLERANCE_MS && (decoderTime < 0 || abs(decoderTime - statePosition) > START_POSITION_TOLERANCE_MS)) {
@@ -252,7 +239,6 @@ class SpServiceEventsListener(
   }
 
   override fun onStartedLoading(p0: Player) {
-    // Events are dispatched asynchronously: skip if loading already finished by the time this runs
     if (p0.currentMetadata() == null) {
       player.setBufferingState(SessionPlayer.BUFFERING_STATE_BUFFERING_AND_STARVED)
     }
@@ -265,7 +251,6 @@ class SpServiceEventsListener(
     Log.d("SpService", "onQueueChanged")
 
     val contextUri = p0.stateWrapper.contextUri.orEmpty()
-    // The track picked with skip_to can be in the state with neither its uri nor its gid filled in yet
     val currentTrack = runCatching { p0.tracks(false).current }.getOrNull()
     val currentUri = p0.currentPlayable()?.toSpotifyUri().orEmpty()
     val queueX = queue.filterNotNull().map { track ->
@@ -284,8 +269,6 @@ class SpServiceEventsListener(
   override fun onFinishedLoading(p0: Player) {
     player.setBufferingState(SessionPlayer.BUFFERING_STATE_COMPLETE)
 
-    // playbackResumed/playbackPaused already fired before loading finished; this only corrects
-    // the state if it drifted (e.g. the listener was registered after playback had started).
     val playerState = p0.stateWrapper.state
     val newState = when {
       playerState.isPlaying && !playerState.isPaused -> SessionPlayer.PLAYER_STATE_PLAYING
@@ -296,7 +279,6 @@ class SpServiceEventsListener(
     setPlaybackState(newState)
   }
 
-  /** Queue entries can come with only a gid; without a uri no metadata is fetched for them. */
   private fun ContextTrackOuterClass.ContextTrack.uriOrFromGid(contextUri: String): String {
     if (uri.isNotEmpty() || gid.isEmpty) return uri
     val hex = Utils.bytesToHex(gid)
@@ -306,7 +288,6 @@ class SpServiceEventsListener(
     }.getOrDefault(uri)
   }
 
-  /** Where librespot considers playback to be, independent of the decoder's progress. */
   private fun Player.statePositionMs(): Long {
     val state = stateWrapper.state
     val elapsed = if (state.isPlaying && !state.isPaused) TimeProvider.currentTimeMillis() - state.timestamp else 0L

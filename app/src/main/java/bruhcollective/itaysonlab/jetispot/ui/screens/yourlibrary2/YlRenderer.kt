@@ -61,7 +61,7 @@ fun YLRPinned(
   item: CollectionPinnedItem,
   modifier: Modifier
 ) {
-  if (item.predefType == PredefCeType.COLLECTION && item.predefDyn.toIntOrNull() == 0) return // don't display "liked songs" if the rootlist is empty
+  if (item.predefType == PredefCeType.COLLECTION && item.predefDyn.toIntOrNull() == 0) return
 
   val ylDelegate = LocalYlDelegate.current
   val cachedOwner = if (item.predefType == PredefCeType.ROOTLIST) {
@@ -69,7 +69,6 @@ fun YLRPinned(
   } else null
   var ownerUsername by remember(item.subtitle) { mutableStateOf(cachedOwner ?: item.subtitle) }
 
-  // if user has pinned a playlist, fetch display name instead of uuid
   if (item.predefType == PredefCeType.ROOTLIST && cachedOwner == null) {
     LaunchedEffect(item.subtitle) {
       ownerUsername = ylDelegate.getDisplayName(item.subtitle)

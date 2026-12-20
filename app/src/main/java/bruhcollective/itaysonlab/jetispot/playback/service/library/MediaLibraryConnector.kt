@@ -36,8 +36,6 @@ class MediaLibraryConnector @Inject constructor(
         )
     }
 
-    // API
-
     fun root(
         controller: MediaSession.ControllerInfo,
         params: MediaLibraryService.LibraryParams?

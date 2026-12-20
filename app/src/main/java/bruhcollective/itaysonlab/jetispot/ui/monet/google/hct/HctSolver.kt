@@ -29,7 +29,6 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/** A solver for the HCT equation. */
 object HctSolver {
   internal val SCALED_DISCOUNT_FROM_LINRGB: Array<DoubleArray> = arrayOf(
     doubleArrayOf(0.001200833568784504, 0.002389694492170889, 0.0002795742885861124),
@@ -319,7 +318,6 @@ object HctSolver {
     return 0
   }
 
-  /** Finds an sRGB color with the given hue, chroma, and L*, if possible. */
   fun solveToInt(hueDegrees: Double, chroma: Double, lstar: Double): Int {
     if (chroma < 0.0001 || lstar < 0.0001 || lstar > 99.9999) {
       return ColorUtils.argbFromLstar(lstar)
@@ -335,7 +333,6 @@ object HctSolver {
     return ColorUtils.argbFromLinrgb(linrgb)
   }
 
-  /** Finds a CAM16 color with the given hue, chroma, and L*, if possible. */
   fun solveToCam(hueDegrees: Double, chroma: Double, lstar: Double): Cam16 =
     Cam16.fromInt(solveToInt(hueDegrees, chroma, lstar))
 }

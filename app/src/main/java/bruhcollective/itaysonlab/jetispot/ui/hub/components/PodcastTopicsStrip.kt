@@ -34,7 +34,6 @@ fun PodcastTopicsStrip(
     ) {
         item {
             ElevatedSuggestionChip(onClick = {
-                // TODO
             }, icon = {
                 Icon(imageVector = Icons.Rounded.Star, contentDescription = null)
             }, label = {

@@ -57,7 +57,6 @@ fun DacRender(
   item: MessageLite
 ) {
   when (item) {
-    // AllPlans / PlanOverview
     is MultiUserMemberComponent -> MultiUserMemberComponentBinder(item)
     is BenefitListComponent -> BenefitListComponentBinder(item)
     is PlanComponent -> PlanComponentBinder(item)
@@ -67,10 +66,9 @@ fun DacRender(
     is SingleUserTrialComponent -> SingleUserComponentBinder(item)
     is FallbackPlanComponent -> FallbackPlanComponentBinder(item)
 
-    // Home
     is ToolbarComponent -> ToolbarComponentBinder(item)
     is ToolbarComponentV2 -> ToolbarComponent2Binder(item)
-    is ShortcutsSectionComponent -> ShortcutsBinder(item) // e.g. small card playlist, episode, etc. on home screen
+    is ShortcutsSectionComponent -> ShortcutsBinder(item)
 
     is AlbumCardActionsSmallComponent -> SmallActionCardBinder(title = item.title, subtitle = item.subtitle, navigateUri = item.navigateUri, likeUri = item.likeUri, imageUri = item.imageUri, imagePlaceholder = "album", playCommand = item.playCommand)
     is ArtistCardActionsSmallComponent -> SmallActionCardBinder(title = item.title, subtitle = item.subtitle, navigateUri = item.navigateUri, likeUri = item.followUri, imageUri = item.imageUri, imagePlaceholder = "artist", playCommand = item.playCommand)
@@ -87,12 +85,6 @@ fun DacRender(
     is RecentlyPlayedSectionComponent -> RecentlyPlayedSectionComponentBinder()
 
     is PromoCardHomeComponent -> PromoCardBinder(item)
-
-    //Podcasts
-    //EpisodeCardActionsMediumComponent ->
-
-    // is SnappyGridSectionComponent -> SnappyGridSectionComponentBinder(item)
-    // Other
 
     is SnappyGridSectionComponent -> {}
 

@@ -19,7 +19,6 @@ fun Context.copy(txt: String) {
   getSystemService<ClipboardManager>()?.setPrimaryClip(ClipData.newPlainText("jetispot", txt))
 }
 
-// Shamelessly taken from Google
 internal fun Context.findActivity(): Activity {
   var context = this
   while (context is ContextWrapper) {

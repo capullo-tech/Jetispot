@@ -87,10 +87,6 @@ class ConfigScreenViewModel @Inject constructor(
       it.navigate(Screen.StorageConfig)
     }))
 
-    /*add(ConfigItem.Preference(R.string.language, { ctx, cfg -> "" }, {
-      it.navigate(Screen.LanguageConfig)
-    }))*/
-
     add(ConfigItem.Category(R.string.config_account))
 
     add(ConfigItem.Preference(R.string.config_logout, { ctx, cfg ->

@@ -54,7 +54,6 @@ class SpLyricsRequester @Inject constructor(
 
     var hadTransientError = false
 
-    // 1. Primary source: Spotify color-lyrics (when metadata indicates availability)
     if (query.hasSpotifyLyrics) {
       when (val spotifyResult = fetchSpotifyLyrics(query.trackId)) {
         is FetchResult.Found -> {
@@ -66,7 +65,6 @@ class SpLyricsRequester @Inject constructor(
       }
     }
 
-    // 2. Fallback source: LRCLIB
     when (val lrcResult = fetchLrcLibLyrics(query)) {
       is FetchResult.Found -> {
         spMetadataDb.put(uri, lrcResult.response.toByteArray())
@@ -115,7 +113,6 @@ class SpLyricsRequester @Inject constructor(
     var hadTransientError = false
     var plainFallback: ColorLyricsResponse? = null
 
-    // Attempt A: exact metadata match
     when (val exact = getLrcLibTrack(primaryArtist, rawTitle, rawAlbum.ifEmpty { null }, durationSec)) {
       is LrcGetResult.Hit -> {
         if (exact.track.instrumental) return FetchResult.NotFound
@@ -131,7 +128,6 @@ class SpLyricsRequester @Inject constructor(
       LrcGetResult.TransientError -> hadTransientError = true
     }
 
-    // Attempt B: stripped remaster/edition suffix match
     if (normalizedTitle != rawTitle || normalizedAlbum != rawAlbum) {
       when (val cleaned = getLrcLibTrack(primaryArtist, normalizedTitle, normalizedAlbum.ifEmpty { null }, durationSec)) {
         is LrcGetResult.Hit -> {
@@ -149,7 +145,6 @@ class SpLyricsRequester @Inject constructor(
       }
     }
 
-    // Attempt C: search fallback with strict title/artist/duration verification
     when (val search = searchLrcLibTracks(normalizedTitle, primaryArtist)) {
       is LrcSearchResult.Results -> {
         val candidate = selectBestCandidate(
