@@ -42,7 +42,7 @@ object ColorToScheme {
         onSurface = scheme.onSurface.color(),
         surfaceVariant = scheme.surfaceVariant.color(),
         onSurfaceVariant = scheme.onSurfaceVariant.color(),
-        surfaceTint = scheme.primary.color(), // defaults to primary, source: https://github.com/flutter/flutter/pull/100153
+        surfaceTint = scheme.primary.color(),
         inverseSurface = scheme.inverseSurface.color(),
         inverseOnSurface = scheme.inverseOnSurface.color(),
         error = scheme.error.color(),

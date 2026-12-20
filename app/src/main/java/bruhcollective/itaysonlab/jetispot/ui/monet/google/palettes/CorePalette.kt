@@ -20,10 +20,6 @@ import bruhcollective.itaysonlab.jetispot.ui.monet.google.hct.Hct
 import kotlin.math.max
 import kotlin.math.min
 
-/**
- * An intermediate concept between the key color for a UI theme, and a full color scheme. 5 sets of
- * tones are generated, all except one use the same hue as the key color, and all vary in chroma.
- */
 class CorePalette private constructor(argb: Int, isContent: Boolean) {
   val a1: TonalPalette
   val a2: TonalPalette
@@ -53,10 +49,8 @@ class CorePalette private constructor(argb: Int, isContent: Boolean) {
   }
 
   companion object {
-    /** Create key tones from a color. */
     fun of(argb: Int): CorePalette = CorePalette(argb, isContent = false)
 
-    /** Create content key tones from a color. */
     fun contentOf(argb: Int): CorePalette = CorePalette(argb, isContent = true)
   }
 }

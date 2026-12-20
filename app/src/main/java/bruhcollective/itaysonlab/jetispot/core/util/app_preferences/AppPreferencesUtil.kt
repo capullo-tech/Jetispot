@@ -13,11 +13,6 @@ object AppPreferencesUtil {
         )
     }
 
-  /*  var Setting1: Float?
-        get() = Key./*Get the key*/./*function*/
-        set(value) = /*Same*/
-*/
-
     private enum class Key {
         Setting1;
 

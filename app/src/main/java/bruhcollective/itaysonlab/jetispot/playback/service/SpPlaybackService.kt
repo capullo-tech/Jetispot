@@ -96,9 +96,6 @@ class SpPlaybackService : MediaLibraryService(), CoroutineScope by CoroutineScop
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     if (intent?.action == Intent.ACTION_MEDIA_BUTTON) {
-      // Android's MediaSessionService delivers cold media-button wakes via startForegroundService(),
-      // while media2 only promotes the service once playback reaches PLAYING. Promote immediately
-      // so slow cold-boot auth or an empty player never hits a foreground-service ANR.
       addSession(mediaLibrarySession)
       promoteToForegroundSafely()
 
@@ -156,10 +153,6 @@ class SpPlaybackService : MediaLibraryService(), CoroutineScope by CoroutineScop
     }
   }
 
-  /**
-   * Resumes the last persisted track when a play command arrives on a cold-started service whose
-   * librespot [Player] has nothing loaded yet.
-   */
   fun resumeLastPlaybackIfAvailable(): Boolean {
     val snapshot = lastPlaybackStore.load() ?: return false
     val json = moshi.get().adapter<PlayFromContextPlayerData>().toJson(snapshot.toPlayFromContextPlayerData())
@@ -186,10 +179,6 @@ class SpPlaybackService : MediaLibraryService(), CoroutineScope by CoroutineScop
     playerWrapper = SpPlayerWrapper(this)
     eventsListener = SpServiceEventsListener(playerWrapper, lastPlaybackStore)
 
-    // Do NOT call player.waitReady() here — playbackExecutor is single-threaded and is
-    // also the MediaLibrarySession callback executor. waitReady() blocks until Spotify
-    // Connect device registration completes; if the connection_id dealer message races
-    // and is dropped, it blocks forever, wedging the MediaController handshake.
     playerWrapper.runOnPlayback {
       runCatching { spPlayerManager.player().addEventsListener(eventsListener) }
         .onFailure { Log.e("SpPlaybackService", "Failed to attach events listener: ${it.message}") }
@@ -240,7 +229,6 @@ class SpPlaybackService : MediaLibraryService(), CoroutineScope by CoroutineScop
 
       playerWrapper.runOnPlayback {
         val playData = extras?.getString(EXTRA_PLAY_JSON, null)
-        // A play command can arrive before the player exists (e.g. resuming right after a cold start)
         val player = runCatching { spPlayerManager.player() }.getOrElse { th ->
           Log.e("SpPlaybackService", "Player unavailable for onSetMediaUri($uri): ${th.message}")
           return@runOnPlayback
@@ -252,7 +240,6 @@ class SpPlaybackService : MediaLibraryService(), CoroutineScope by CoroutineScop
           player.load(uri.toString(), true, false)
         }
 
-        // Skips requested while the resumed session was not loaded yet, applied once it is
         when (extras?.getString(EXTRA_THEN, null)) {
           THEN_SKIP_NEXT -> player.next()
           THEN_SKIP_PREVIOUS -> player.previous()

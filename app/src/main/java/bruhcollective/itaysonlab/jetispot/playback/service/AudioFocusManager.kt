@@ -41,8 +41,6 @@ class AudioFocusManager @Inject constructor(
   }
 
   fun abandonFocus(fromPause: Boolean = false) {
-    // Keep the focus listener registered during a transient loss (e.g. phone call) so
-    // AUDIOFOCUS_GAIN still fires to resume playback when the interruption ends.
     if (fromPause && pausedByTransientLoss) return
     pausedByTransientLoss = false
     restoreDuckIfNeeded()
@@ -91,6 +89,6 @@ class AudioFocusManager @Inject constructor(
   }
 
   private companion object {
-    const val DUCK_VOLUME_DELTA = 24 // out of 64 steps
+    const val DUCK_VOLUME_DELTA = 24
   }
 }

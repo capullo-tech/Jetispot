@@ -120,7 +120,6 @@ class SpPlayerServiceImpl(
   }
 
   override fun onCurrentMediaItemChanged(controller: MediaController, item: MediaItem?) {
-    // Keep showing the restored track until the resumed session has loaded it
     if (item == null && manager.isResumeInFlight) return
     if (item != null) manager.onPlayerReportedTrack()
     manager.currentTrack.value = MediaItemWrapper(item)
@@ -138,7 +137,6 @@ class SpPlayerServiceImpl(
     if (state == SessionPlayer.PLAYER_STATE_PLAYING) {
       manager.onPlayerStartedPlaying()
     } else if (manager.isResumeInFlight && state != SessionPlayer.PLAYER_STATE_PAUSED) {
-      // Not loaded yet: the restored track stays visible (as paused) until it is
       return
     }
     manager.playbackState.value = when (state) {
@@ -223,10 +221,8 @@ class SpPlayerServiceImpl(
   }
 
   private fun updateProgress(position: Long, force: Boolean = false) {
-    // While the resumed session loads, the player reports 0 instead of the position it will start from
     if (manager.isResumeInFlight) return
     val duration = manager.currentTrack.value.duration
-    // MediaController extrapolates position from the last report without an upper bound
     val p = if (duration > 0L) position.coerceIn(0L, duration) else position.coerceAtLeast(0L)
     if (!force && p == lastReportedPositionMs && duration == lastReportedDurationMs) return
     lastReportedPositionMs = p

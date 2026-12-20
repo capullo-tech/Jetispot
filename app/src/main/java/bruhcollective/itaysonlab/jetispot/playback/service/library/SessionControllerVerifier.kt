@@ -17,7 +17,6 @@ import javax.inject.Inject
 class SessionControllerVerifier @Inject constructor(
     private val packageManager: PackageManager
 ) {
-    // public api
 
     fun verifyController(info: MediaSession.ControllerInfo): Boolean {
         Log.d("SessionControllerVerifier", ">> checking $info")
@@ -59,8 +58,6 @@ class SessionControllerVerifier @Inject constructor(
 
         return isCallerKnown
     }
-
-    // implementation
 
     private fun fastCheck(info: MediaSession.ControllerInfo): Boolean? = when {
         info.uid == Process.myUid() || info.uid == Process.SYSTEM_UID -> true
@@ -141,8 +138,6 @@ class SessionControllerVerifier @Inject constructor(
     private fun ByteArray.asSha256(): String {
         return MessageDigest.getInstance("SHA256").also { it.update(this) }.digest().joinToString(":") { String.format("%02x", it) }
     }
-
-    // platform layer implementation
 
     private val platformSignature by lazy { packageSignature("android").sha256Signature }
 

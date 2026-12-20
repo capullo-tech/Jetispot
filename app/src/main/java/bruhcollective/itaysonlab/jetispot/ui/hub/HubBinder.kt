@@ -39,8 +39,6 @@ import bruhcollective.itaysonlab.jetispot.ui.hub.components.ShowHeader
 import bruhcollective.itaysonlab.jetispot.ui.hub.components.SingleFocusCard
 import bruhcollective.itaysonlab.jetispot.ui.hub.components.TextRow
 
-//TODO: FIX UNSUPPORTED ID IN LISTENING HISTORY - BOBBYESP
-
 @Composable
 fun HubBinder(
   item: HubItem,
@@ -93,7 +91,6 @@ fun HubBinder(
     HubComponent.HistoryPlaylist -> PlaylistTrackRowLarger(item)
     HubComponent.HistoryDivider -> Divider(modifier = Modifier.padding(start = 14.dp, end = 14.dp).height(2.dp))
 
-    //TODO: Keep adding components searching them in the API (Thunder client)
     HubComponent.EmptySpace, HubComponent.Ignored -> {}
 
     else -> {

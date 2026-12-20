@@ -32,16 +32,13 @@ object ApiModule {
   fun provideOkHttpClient(tokenHandler: ClientTokenHandler, sessionManager: SpSessionManager): OkHttpClient = OkHttpClient.Builder().apply {
     interceptRequest { orig ->
       val session = sessionManager.awaitSessionBlocking()
-      // 1. Authorization (& client token)
       header("Authorization", "Bearer ${session.tokens().get()}")
       header("client-token", tokenHandler.requestToken())
 
-      // 2. Default headers
       header("User-Agent", "Spotify/${SpUtils.SPOTIFY_APP_VERSION} Android/32 (Pixel 4a (5G))")
       header("Spotify-App-Version", SpUtils.SPOTIFY_APP_VERSION)
       header("App-Platform", "Android")
 
-      // 3. Default GET params
       if (orig.method == "GET" && !orig.url.host.contains("api-partner")) {
         url(orig.url.newBuilder().apply {
           addQueryParameter("client-timezone", TimeZone.getDefault().id)

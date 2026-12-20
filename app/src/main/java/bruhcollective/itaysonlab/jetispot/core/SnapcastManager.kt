@@ -37,10 +37,6 @@ import java.nio.ByteBuffer
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/**
- * Manages the in-process [SnapcastServer] (fed zero-copy via [JniPcmStreamConfig]) and local
- * [SnapcastClient] (Oboe/OpenSL playback connected to loopback) for synchronized multi-room audio.
- */
 @Singleton
 class SnapcastManager @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -57,7 +53,6 @@ class SnapcastManager @Inject constructor(
     @Volatile
     private var playerProvider: (() -> Player?)? = null
 
-    /** Stream id handed to us by the server's control callback; properties are pushed to it. */
     @Volatile
     private var controlStreamId: String? = null
 
@@ -66,15 +61,8 @@ class SnapcastManager @Inject constructor(
     private var serverRecoveryJob: Job? = null
     private var playbackActivationJob: Job? = null
 
-    /**
-     * Pushes `Plugin.Stream.Player.Properties` notifications on every librespot state change, so
-     * Snapcast controllers (Snapweb, Snapdroid, Home Assistant, ...) see the current track and
-     * playback status instead of the snapshot taken once at `Plugin.Stream.Ready`.
-     */
     private val propertiesListener = object : Player.EventsListener {
         override fun onContextChanged(player: Player, newUri: String) = Unit
-        // Both fire on every track change while the previous track is still current;
-        // onMetadataAvailable pushes the new track, paused/inactive cover real stops.
         override fun onTrackChanged(player: Player, id: PlayableId, metadata: MetadataWrapper?, userInitiated: Boolean) = Unit
         override fun onPlaybackEnded(player: Player) {
             if (!player.stateWrapper.state.isPlaying) {
@@ -129,7 +117,6 @@ class SnapcastManager @Inject constructor(
         }
         if (alreadyHealthy) return
 
-        // Wait outside the lock if a dying previous process still holds the Snapcast ports.
         val portsReady = waitForServerPortsFree(PORT_WAIT_TIMEOUT_MS)
         if (!portsReady) {
             Log.w(TAG, "Snapcast ports still busy after ${PORT_WAIT_TIMEOUT_MS}ms; starting with recovery armed")
@@ -149,8 +136,6 @@ class SnapcastManager @Inject constructor(
             startServerLocked()
             shouldArmRecovery = !portsReady || canBindPort(DEFAULT_STREAM_PORT)
 
-            // Defer starting the local Oboe/AAudio client until playback is actually active;
-            // keeping it spinning while paused burns background CPU and triggers OS excessive-CPU kills.
             val playerState = runCatching { playerProvider()?.stateWrapper?.state }.getOrNull()
             if (playerState != null && playerState.isPlaying && !playerState.isPaused) {
                 startClientLocked()
@@ -163,10 +148,6 @@ class SnapcastManager @Inject constructor(
         }
     }
 
-    /**
-     * Ensures the in-process [SnapcastServer] is running (e.g. after [SpPlaybackService] was
-     * destroyed while idle and later recreated in the same process).
-     */
     fun ensureServerRunning() {
         val provider = playerProvider ?: return
         if (server?.isRunning == true && !canBindPort(DEFAULT_STREAM_PORT)) return
@@ -175,10 +156,6 @@ class SnapcastManager @Inject constructor(
         }
     }
 
-    /**
-     * Called when librespot starts or resumes audio output. Cancels any pending idle client
-     * teardown, ensures the server is bound, and starts the local [SnapcastClient].
-     */
     fun onPlaybackActive() {
         activeManager = this
         synchronized(lock) {
@@ -187,12 +164,10 @@ class SnapcastManager @Inject constructor(
 
             val srv = server
             val cli = client
-            // Fast path: server running and client already connected/playing.
             if (srv?.isRunning == true && cli?.isRunning == true && _clientState.value != ClientState.DISCONNECTED) {
                 return
             }
 
-            // Server is already bound and only the local client was stopped while idle.
             if (srv?.isRunning == true && !canBindPort(DEFAULT_STREAM_PORT)) {
                 if (cli == null || !cli.isRunning) {
                     startClientLocked()
@@ -201,8 +176,6 @@ class SnapcastManager @Inject constructor(
             }
         }
 
-        // Server is missing or unbound (e.g. suspended on service destroy or previous EADDRINUSE):
-        // recover asynchronously so we never stall librespot's audio thread.
         synchronized(lock) {
             if (playbackActivationJob?.isActive == true) return
             playbackActivationJob = scope.launch {
@@ -346,11 +319,6 @@ class SnapcastManager @Inject constructor(
         }
     }
 
-    /**
-     * Self-heals a zombie [SnapcastServer] whose acceptors failed with `EADDRINUSE` during startup
-     * (e.g. while an older dying process still held ports 1704/1705/1780). Once port 1704 becomes
-     * bindable, restarts [SnapcastServer] so all acceptors bind cleanly and [SnapcastClient] connects.
-     */
     private fun scheduleServerRecovery() {
         synchronized(lock) {
             if (serverRecoveryJob?.isActive == true) return
@@ -381,10 +349,6 @@ class SnapcastManager @Inject constructor(
         }
     }
 
-    /**
-     * Starts mirroring [player]'s state into the Snapcast stream properties. Call once the player
-     * exists ([start] runs before it is constructed).
-     */
     fun attachPlayer(player: Player) {
         synchronized(lock) {
             if (attachedPlayer === player) return
@@ -400,11 +364,6 @@ class SnapcastManager @Inject constructor(
         attachedPlayer = null
     }
 
-    /**
-     * Stops the active [SnapcastClient] and [SnapcastServer] (freeing AAudio/Oboe and TCP ports
-     * 1704/1705/1780) when [SpPlaybackService] is destroyed, while keeping the player listener
-     * attached so subsequent playback in the same process transparently restarts them.
-     */
     fun stopRuntime() {
         synchronized(lock) {
             clientIdleStopJob?.cancel()
@@ -467,8 +426,6 @@ class SnapcastManager @Inject constructor(
             srv.sendControlMessage(streamId, JSONObject().apply {
                 put("jsonrpc", "2.0")
                 put("id", id)
-                // snapserver reads error.data as a string (PcmStream::sendRequest); omitting it
-                // makes the server throw instead of relaying the error to the controller.
                 put("error", JSONObject().put("code", code).put("message", message).put("data", message))
             }.toString())
         }
@@ -499,11 +456,9 @@ class SnapcastManager @Inject constructor(
                         "playlist" -> player.setRepeat(false, true)
                         else -> return replyError(ERROR_INVALID_PARAMS, "Invalid loopStatus")
                     }
-                    // volume/mute/rate are handled per Snapcast client, not by the source.
                     else -> return replyError(ERROR_INVALID_PARAMS, "Unsupported property")
                 }
                 reply("ok")
-                // librespot has no event for shuffle/repeat changes.
                 pushProperties()
             }
 
@@ -513,7 +468,6 @@ class SnapcastManager @Inject constructor(
 
     private fun pushProperties() {
         val srv = server ?: return
-        // Before Plugin.Stream.Ready the server queries GetProperties itself.
         val streamId = controlStreamId ?: return
         val properties = runCatching { buildProperties(playerProvider?.invoke()) }
             .onFailure { Log.w(TAG, "Failed building stream properties", it) }
@@ -553,8 +507,6 @@ class SnapcastManager @Inject constructor(
             put("playbackStatus", playbackStatus)
             put("loopStatus", loopStatus)
             put("shuffle", options?.shufflingContext == true)
-            // time() is -1 until the decoder is ready (e.g. right after a track change); fall back
-            // to the position librespot reports to Spotify Connect.
             val positionMs = runCatching { player?.time() }.getOrNull()?.takeIf { it >= 0 }?.toLong()
                 ?: playerState?.takeIf { it.isPlaying }?.positionAsOfTimestamp
             positionMs?.let { put("position", it / 1000.0) }
@@ -587,12 +539,7 @@ class SnapcastManager @Inject constructor(
         const val DEFAULT_STREAM_PORT = 1704
         const val DEFAULT_CONTROL_PORT = 1705
         const val DEFAULT_HTTP_PORT = 1780
-        // Keep the in-process JNI ring buffer at JniPcmStream's minimum floor (8 x 20ms chunks):
-        // librespot already buffers decoded/CDN audio upstream, and any bytes sitting here drain
-        // at 1x real-time on pause/seek.
         const val RING_BUFFER_MS = 160
-        // Lower than Snapcast's 1000ms default so pause/seek feels responsive while staying safely
-        // above Android AAudio/Bluetooth output latency (~200-300ms) and LAN multi-room jitter.
         const val SERVER_BUFFER_MS = 400
 
         private const val ERROR_METHOD_NOT_FOUND = -32601
@@ -617,20 +564,10 @@ class SnapcastManager @Inject constructor(
         @Volatile
         private var activeManager: SnapcastManager? = null
 
-        /**
-         * Notified by [bruhcollective.itaysonlab.jetispot.playback.sp.SnapcastSinkOutput.start] so
-         * the local [SnapcastClient] (and [SnapcastServer] if suspended) is spun up before PCM flows.
-         */
         fun onAudioOutputStarted() {
             activeManager?.onPlaybackActive()
         }
 
-        /**
-         * Zero-copy bridge invoked by [bruhcollective.itaysonlab.jetispot.playback.sp.SnapcastSinkOutput]
-         * (which librespot-java instantiates via reflection).
-         *
-         * @return bytes accepted by [JniPcmStream], `0` if ring buffer is temporarily full, or `-1` if stopped.
-         */
         fun writePcmDirect(buffer: ByteBuffer, offset: Int, length: Int): Int {
             val srv = activeServer ?: return -1
             if (!srv.isRunning) return -1

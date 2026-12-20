@@ -74,7 +74,6 @@ fun AlbumHeader(
         )
 
         if (item.metadata!!.album!!.artists.size == 1) {
-            // large
             Row(modifier = Modifier
               .navClickable(enableRipple = false) { navController ->
                 HubEventHandler.handle(

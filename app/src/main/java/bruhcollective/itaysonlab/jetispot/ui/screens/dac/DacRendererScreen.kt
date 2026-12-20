@@ -64,8 +64,6 @@ import java.util.IdentityHashMap
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
-// generally just a HubScreen with simplifed code and DAC arch usage
-// DAC is something like another ServerSideUI from Spotify
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DacRendererScreen(
@@ -238,7 +236,6 @@ class DacViewModel @Inject constructor(
 
     val fullCacheKey = cacheKey?.let { "${it}_$facet" }
 
-    // 1. Render cached protobuf immediately so Home appears without waiting on Spotify AP auth + network
     if (fullCacheKey != null && _state.value !is State.Loaded) {
       val cachedResult = withContext(Dispatchers.Default) {
         runCatching {
@@ -252,7 +249,6 @@ class DacViewModel @Inject constructor(
       }
     }
 
-    // 2. Fetch fresh data (seamlessly waits for background session auth if still connecting)
     try {
       val freshResult = withContext(Dispatchers.Default) {
         val response = spInternalApi.loader(facet)
@@ -307,7 +303,6 @@ class DacViewModel @Inject constructor(
     load(loader, cacheKey)
   }
 
-  // overwrite will update picture regardless if it already exists (e.g. in the case we get a bigger picture, store that instead)
   override suspend fun updateRootlistImage(
     uri: String,
     image: String,

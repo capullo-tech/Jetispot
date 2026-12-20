@@ -13,10 +13,8 @@ import kotlinx.coroutines.CoroutineScope
 interface HubScreenDelegate {
   fun play(data: PlayFromContextData)
   fun isSurroundedWithPadding(): Boolean = false
-  // headers
   suspend fun calculateDominantColor(url: String, dark: Boolean): Color = Color.Transparent
   suspend fun getLikedSongsCount(artistId: String): Int = 0
-  // states
   fun getMainObjectAddedState(): State<Boolean> = mutableStateOf(false)
   fun toggleMainObjectAddedState() {}
   fun sendCustomCommand(scope: CoroutineScope, cmd: Any): Any = Unit

@@ -7,7 +7,7 @@ import com.squareup.moshi.JsonClass
 class PersonalizedRecommendationsRequest(
     @Json(name = "external_accessory_description") val accessory: PersonalizedRecommendationsAccessory,
     @Json(name = "contextual_signals") val signals: List<String>,
-    @Json(name = "client_date_time") val dateTime: String, // ISO time
+    @Json(name = "client_date_time") val dateTime: String,
 )
 
 @JsonClass(generateAdapter = true)

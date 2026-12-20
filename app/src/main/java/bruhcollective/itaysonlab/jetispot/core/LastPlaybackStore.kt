@@ -13,10 +13,6 @@ import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/**
- * Remembers what was playing last (context, track, position and player options) so a cold start can offer
- * to resume it. Written by the playback service as playback progresses, read once by the UI on startup.
- */
 @Singleton
 class LastPlaybackStore @Inject constructor(
   @ApplicationContext private val appContext: Context,
@@ -43,9 +39,6 @@ class LastPlaybackStore @Inject constructor(
     val isFromLocalStore: Boolean = true,
   ) {
     fun toPlayFromContextPlayerData(includeSeek: Boolean = true): PlayFromContextPlayerData {
-      // Stations regenerate a fresh randomized track list on reload, so skip_to(trackUri) fails
-      // and jumps to an unrelated song. Load the saved track directly when resuming in place;
-      // Spotify autoplay will spin up a radio station as soon as it ends or the user skips.
       val resumeAsSingleTrack = includeSeek &&
         contextUri.startsWith("spotify:station:") &&
         trackUri.startsWith("spotify:track:")
@@ -108,7 +101,6 @@ class LastPlaybackStore @Inject constructor(
 
   fun saveContextDescription(contextUri: String, description: String) {
     latestContextDescription = contextUri to description
-    // Only persist when it matches the already-saved track's context; otherwise saveTrack() will pair it atomically
     if (kv.decodeString(K_CONTEXT_URI) == contextUri) {
       kv.encode(K_CONTEXT_DESCRIPTION, description)
     }
@@ -124,7 +116,6 @@ class LastPlaybackStore @Inject constructor(
     kv.encode(K_REPEAT_TRACK, repeatTrack)
   }
 
-  /** Called from the playback service while playing, so an unexpected process death loses little progress. */
   fun saveProgress(positionMs: Long, shuffle: Boolean, repeatContext: Boolean, repeatTrack: Boolean) {
     savePosition(positionMs)
     savePlayerOptions(shuffle, repeatContext, repeatTrack)
@@ -137,7 +128,6 @@ class LastPlaybackStore @Inject constructor(
 
     val durationMs = kv.decodeLong(K_DURATION, 0L)
     var positionMs = kv.decodeLong(K_POSITION, 0L).coerceAtLeast(0L)
-    // Resuming a track that was (nearly) over would end it right away: start it over instead
     if (durationMs > 0 && positionMs >= durationMs - END_THRESHOLD_MS) positionMs = 0L
 
     return Snapshot(

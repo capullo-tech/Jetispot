@@ -36,8 +36,6 @@ class EspotiConnectHandler @Inject constructor(
     val deviceId: String = spSessionManager.spSessionDeviceId
     val keys: DiffieHellman = DiffieHellman(SecureRandom())
 
-    // Return true if the connection was handled successfully and the espoti connect session
-    // was created, otherwise return false
     suspend fun onConnect(socket: Socket): Boolean = coroutineScope {
         val inputStream = DataInputStream(socket.getInputStream())
         val outputStream = socket.getOutputStream()
@@ -184,7 +182,7 @@ class EspotiConnectHandler @Inject constructor(
             Log.d(TAG, "Mac and checksum don't match!")
 
             out.write(httpVersion.toByteArray())
-            out.write(" 400 Bad Request".toByteArray()) // I don't think this is the Spotify way
+            out.write(" 400 Bad Request".toByteArray())
             out.write(EOL)
             out.write(EOL)
             out.flush()
@@ -209,7 +207,6 @@ class EspotiConnectHandler @Inject constructor(
                 return false
             }
 
-            // Sending response
             val resp = DEFAULT_SUCCESSFUL_ADD_USER.toString()
             out.write(httpVersion.toByteArray())
             out.write(" 200 OK".toByteArray())

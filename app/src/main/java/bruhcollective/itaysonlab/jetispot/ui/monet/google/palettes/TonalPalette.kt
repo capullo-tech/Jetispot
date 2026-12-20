@@ -19,22 +19,13 @@ package bruhcollective.itaysonlab.jetispot.ui.monet.google.palettes
 import bruhcollective.itaysonlab.jetispot.ui.monet.google.hct.Hct
 import bruhcollective.itaysonlab.jetispot.ui.monet.google.hct.HctSolver
 
-/**
- * A convenience class for retrieving colors that are constant in hue and chroma, but vary in tone.
- */
 class TonalPalette private constructor(
   internal val hue: Double,
   internal val chroma: Double,
 ) {
-  // Fast unboxed cache for standard HCT tones (0..100); solved ARGB values are always opaque (non-zero).
   private val toneCache = IntArray(101)
   private var overflowCache: MutableMap<Int, Int>? = null
 
-  /**
-   * Create an ARGB color with HCT hue and chroma of this palette, and the provided HCT tone.
-   *
-   * @param tone HCT tone, measured from 0 to 100.
-   */
   fun tone(tone: Int): Int {
     if (tone in 0..100) {
       val cached = toneCache[tone]
@@ -48,13 +39,11 @@ class TonalPalette private constructor(
   }
 
   companion object {
-    /** Create tones using the HCT hue and chroma from a color. */
     fun fromInt(argb: Int): TonalPalette {
       val hct = Hct.fromInt(argb)
       return fromHueAndChroma(hct.hue, hct.chroma)
     }
 
-    /** Create tones from a defined HCT hue and chroma. */
     fun fromHueAndChroma(hue: Double, chroma: Double): TonalPalette = TonalPalette(hue, chroma)
   }
 }

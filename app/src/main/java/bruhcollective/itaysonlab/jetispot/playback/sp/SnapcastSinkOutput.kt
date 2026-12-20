@@ -8,14 +8,6 @@ import xyz.gianlu.librespot.player.mixing.output.SinkException
 import xyz.gianlu.librespot.player.mixing.output.SinkOutput
 import java.nio.ByteBuffer
 
-/**
- * Custom librespot-java [SinkOutput] that feeds decoded PCM frames directly into the in-process
- * [SnapcastManager] via a reusable [ByteBuffer.allocateDirect] buffer (replacing the legacy
- * `mkfifo` pipe + external `libsnapserver.so` subprocess).
- *
- * Implements blocking backpressure against [JniPcmStream]'s bounded ring buffer so librespot-java's
- * decoder loop is paced at 1x real-time without dropping audio frames.
- */
 @Keep
 class SnapcastSinkOutput : SinkOutput {
 
@@ -51,7 +43,6 @@ class SnapcastSinkOutput : SinkOutput {
             when {
                 written > 0 -> pos += written
                 written == 0 -> {
-                    // Ring buffer is full: pace librespot-java's decoder loop cleanly.
                     try {
                         Thread.sleep(BACKPRESSURE_SLEEP_MS)
                     } catch (_: InterruptedException) {
@@ -60,19 +51,15 @@ class SnapcastSinkOutput : SinkOutput {
                     }
                 }
                 else -> {
-                    // SnapcastServer is not running; drop remaining bytes without stalling shutdown.
                     return
                 }
             }
         }
     }
 
-    // Returning false lets librespot-java apply software volume gain in MixingLine before writing
-    // PCM to Snapcast, so Spotify Connect volume controls work across all synced Snapcast clients.
     override fun setVolume(volume: Float): Boolean = false
 
     override fun flush() {
-        // JniPcmStream drains at real-time cadence; no local AudioTrack buffer to flush.
     }
 
     override fun stop() {

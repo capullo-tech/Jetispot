@@ -12,10 +12,6 @@ import com.spotify.metadata.Metadata
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/**
- * Resolves a playable fallback item on cold boot when [LastPlaybackStore] has no locally saved track yet.
- * Priority: Spotify Listening History -> Liked Songs -> Rootlist playlists.
- */
 @Singleton
 class ColdBootPlaybackResolver @Inject constructor(
   private val sessionManager: SpSessionManager,

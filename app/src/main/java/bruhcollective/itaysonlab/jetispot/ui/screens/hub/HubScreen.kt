@@ -121,7 +121,6 @@ class HubScreenViewModel @Inject constructor(
   val nullState = mutableStateOf(false)
   override fun getMainObjectAddedState() = nullState
 
-  // no state handle needed
   var needContentPadding: Boolean = false
 
   suspend fun load(chg: (String) -> Unit, loader: suspend SpInternalApi.() -> HubResponse) {

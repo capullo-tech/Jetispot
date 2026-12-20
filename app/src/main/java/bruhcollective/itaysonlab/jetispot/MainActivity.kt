@@ -115,7 +115,6 @@ class MainActivity : ComponentActivity() {
         setContent {
             ApplicationTheme {
                 val backPressedDispatcherOwner = LocalOnBackPressedDispatcherOwner.current
-                // remembers
                 val scope = rememberCoroutineScope()
                 val bsState = rememberBottomSheetScaffoldState()
 
@@ -167,7 +166,6 @@ class MainActivity : ComponentActivity() {
                 var bsQueueOpened by remember { mutableStateOf(false) }
                 var bsLyricsOpened by remember { mutableStateOf(false) }
 
-                // lambdas
                 val bsOffset = {
                     val state = bsState.bottomSheetState
 

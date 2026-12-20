@@ -51,7 +51,6 @@ class SpSessionManager @Inject constructor(
         data class Error(val message: String) : SessionState()
     }
 
-    // Listeners to this flow: [RadioBroadcasterService], [RadioBroadcasterViewModel]
     private val _sessionState = MutableStateFlow<SessionState?>(null)
     val sessionState = _sessionState.asStateFlow()
 
@@ -67,14 +66,12 @@ class SpSessionManager @Inject constructor(
         var espotiDeviceId = sharedPreferences.getString(SP_SESSION_DEVICE_ID_PREFERENCE, null)
 
         if (espotiDeviceId == null) {
-            // Generate a new device ID
             espotiDeviceId =
                 Utils.randomHexString(
                     SecureRandom(),
                     SP_SESSION_DEVICE_ID_LENGTH,
                 ).lowercase(Locale.getDefault())
 
-            // Save it for future use
             sharedPreferences.edit { putString(SP_SESSION_DEVICE_ID_PREFERENCE, espotiDeviceId) }
         }
 
@@ -108,7 +105,6 @@ class SpSessionManager @Inject constructor(
             false
         }
     }
-    // Session.isValid() blocks on the auth lock while the session is reconnecting, so never call it on the main thread.
     suspend fun isSignedIn() = withContext(Dispatchers.IO) { _session?.isValid == true }
     fun setSession(s: Session) {
         synchronized(this) {

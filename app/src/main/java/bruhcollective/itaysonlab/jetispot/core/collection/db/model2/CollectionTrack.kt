@@ -12,12 +12,12 @@ data class CollectionTrack(
   val albumId: String,
   val albumName: String,
   @ColumnInfo(defaultValue = "") val mainArtistName: String,
-  val mainArtistId: String, // for metadata&joins
-  val rawArtistsData: String, // for UI, format: ID=Name (example: 1=Artist|2=Artist2)
+  val mainArtistId: String,
+  val rawArtistsData: String,
   val hasLyrics: Boolean,
   val isExplicit: Boolean,
   val duration: Int,
   val picture: String,
-  @ColumnInfo(defaultValue = "") val descriptors: String, // indie|modern rock, for example
+  @ColumnInfo(defaultValue = "") val descriptors: String,
   val addedAt: Int
 )

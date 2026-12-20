@@ -56,24 +56,14 @@ class SpPlayerServiceManager @Inject constructor(
   private var extraListeners = mutableListOf<ServiceExtraListener>()
   private val scope = MainScope()
 
-  /**
-   * What was playing before the app was last killed, shown (paused) on a cold start. Nothing is loaded into the
-   * player until the user acts on it, so restoring neither costs startup time nor takes over Spotify Connect.
-   */
   private var pendingResume: LastPlaybackStore.Snapshot? = null
 
-  /** [currentQueue] holds only the restored track, whose indexes do not match the player's real queue. */
   internal var queueIsRestoredStub = false
 
-  /**
-   * Set from issuing the resume command until the player reports the resumed track. Meanwhile the service still
-   * reports its pre-load state (no item, position 0), which would otherwise wipe the restored UI.
-   */
   private var resumeInFlightSince = 0L
   val isResumeInFlight: Boolean
     get() = resumeInFlightSince != 0L && SystemClock.elapsedRealtime() - resumeInFlightSince < RESUME_IN_FLIGHT_TIMEOUT_MS
 
-  // states
   val currentTrack = mutableStateOf(MediaItemWrapper())
   val playbackState = mutableStateOf(PlaybackState.Idle)
   val playbackProgress = mutableStateOf(PlaybackProgress(Pair(0F, 0L)))
@@ -107,15 +97,9 @@ class SpPlayerServiceManager @Inject constructor(
     restoreAttempted = false
     reset()
   }
-  //
 
   private var restoreAttempted = false
 
-  /**
-   * Shows the last played track (or a fallback from Spotify listening history / Liked Songs) as paused, ready
-   * to be played right away. Only acts once per process (a cold start or after fresh login), and not if
-   * something is playing already.
-   */
   fun restoreLastPlayback() {
     if (restoreAttempted) return
     restoreAttempted = true
@@ -136,7 +120,6 @@ class SpPlayerServiceManager @Inject constructor(
         fallback to buildRestoredMediaItem(fallback, cover = null)
       } ?: return@launch
 
-      // Playback may have started while the snapshot/fallback was being resolved
       if (playbackState.value != PlaybackState.Idle) return@launch
       val (snapshot, item) = restored
 
@@ -156,7 +139,6 @@ class SpPlayerServiceManager @Inject constructor(
 
       if (snapshot.trackUri.isEmpty()) return@launch
 
-      // The full screen player reads artwork, artists and lyrics from the queue's metadata (usually cached)
       val track = withContext(Dispatchers.IO) {
         runCatching { metadataRequester.request { raw(listOf(snapshot.trackUri)) }.tracks[snapshot.trackUri] }.getOrNull()
       } ?: return@launch
@@ -165,7 +147,7 @@ class SpPlayerServiceManager @Inject constructor(
       currentQueue.value = listOf(track)
       currentQueuePosition.value = 0
       queueIsRestoredStub = true
-      currentTrack.value = MediaItemWrapper(item) // re-keys UI derived from the queue
+      currentTrack.value = MediaItemWrapper(item)
       runExtra { it.onTrackIndexChanged(0) }
     }
   }
@@ -191,11 +173,9 @@ class SpPlayerServiceManager @Inject constructor(
     runExtra { it.onTrackProgressChanged(positionMs) }
   }
 
-  /** Loads the restored session into the player, starting playback where it was left. */
   private fun resumePending(snapshot: LastPlaybackStore.Snapshot, then: String? = null) {
     resumeInFlightSince = SystemClock.elapsedRealtime().coerceAtLeast(1L)
 
-    // Skipping away makes the saved position moot
     val data = snapshot.toPlayFromContextPlayerData(includeSeek = then == null)
 
     impl.awaitService {
@@ -207,23 +187,19 @@ class SpPlayerServiceManager @Inject constructor(
     }
   }
 
-  /** The player reported a loaded track (the resumed one or anything else): the restored state is obsolete. */
   internal fun onPlayerReportedTrack() {
     pendingResume = null
     resumeInFlightSince = 0L
-    // The real queue (with matching indexes) arrives separately; until then, show none rather than a wrong one
     if (queueIsRestoredStub) {
       queueIsRestoredStub = false
       currentQueue.value = emptyList()
     }
   }
 
-  /** Playback started without going through [resumePending] (e.g. Spotify Connect): drop the restored session. */
   internal fun onPlayerStartedPlaying() {
     pendingResume = null
   }
 
-  // Uri should be spotify:<track/album/..>:<id>
   fun play(data: PlayFromContextData) = play(data.uri, data.player)
 
   fun play(uri: String, data: PlayFromContextPlayerData) {
@@ -317,7 +293,6 @@ class SpPlayerServiceManager @Inject constructor(
   fun seekTo(ms: Long) {
     if (isResumeInFlight) return
     pendingResume?.let { snapshot ->
-      // Nothing is loaded yet: just move where playback will resume from
       val position = if (snapshot.durationMs > 0L) ms.coerceIn(0L, snapshot.durationMs) else ms.coerceAtLeast(0L)
       pendingResume = snapshot.copy(positionMs = position)
       if (snapshot.isFromLocalStore) {
@@ -342,7 +317,6 @@ class SpPlayerServiceManager @Inject constructor(
     None, Context, Track
   }
 
-  // for extra UI updates
   interface ServiceExtraListener {
     fun onTrackIndexChanged(new: Int)
     fun onTrackProgressChanged(pos: Long)

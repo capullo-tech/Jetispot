@@ -16,9 +16,7 @@
 
 package bruhcollective.itaysonlab.jetispot.ui.monet.google.utils
 
-/** Utility methods for string representations of colors. */
 internal object StringUtils {
-  /** Hex string representing color, ex. #ff0000 for red. */
   fun hexFromArgb(argb: Int): String = String.format(
     "#%02x%02x%02x",
     ColorUtils.redFromArgb(argb),

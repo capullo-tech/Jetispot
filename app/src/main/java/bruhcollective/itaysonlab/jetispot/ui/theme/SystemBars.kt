@@ -7,14 +7,8 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
-/** Whether the fullscreen now-playing sheet currently covers the screen content. */
 val LocalNowPlayingExpanded = compositionLocalOf { false }
 
-/**
- * Forces light (white) status bar icons while [enabled] is true, e.g. while a screen
- * draws dark imagery behind the status bar in light theme. Restores the theme default
- * when disabled or when leaving composition.
- */
 @Composable
 fun LightStatusBarIconsEffect(enabled: Boolean) {
     val view = LocalView.current

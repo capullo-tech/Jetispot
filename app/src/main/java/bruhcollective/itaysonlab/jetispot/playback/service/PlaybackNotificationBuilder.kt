@@ -18,14 +18,6 @@ import androidx.media2.session.MediaSessionService
 import bruhcollective.itaysonlab.jetispot.R
 import androidx.media2.session.R as Media2R
 
-/**
- * Replaces media2's default MediaNotificationHandler notification, which
- * - uses the full-color adaptive launcher icon as the small icon (renders as a blank blob),
- * - reads artwork from METADATA_KEY_ALBUM_ART while we publish it as METADATA_KEY_ART,
- * - only shows play/pause in the compact view.
- *
- * media2 still drives startForeground/stopForeground and attaches the framework session token.
- */
 class PlaybackNotificationBuilder(
   private val service: MediaSessionService,
   private val contentIntent: PendingIntent,
@@ -107,16 +99,12 @@ class PlaybackNotificationBuilder(
   private fun action(icon: Int, title: Int, action: Long) =
     NotificationCompat.Action(icon, service.getString(title), mediaButtonIntent(action))
 
-  // Same shape as media2's handler: MediaSessionService.onStartCommand dispatches
-  // ACTION_MEDIA_BUTTON intents to the session.
   private fun mediaButtonIntent(action: Long): PendingIntent {
     val keyCode = PlaybackStateCompat.toKeyCode(action)
     val intent = Intent(Intent.ACTION_MEDIA_BUTTON)
       .setComponent(ComponentName(service, service.javaClass))
       .putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
 
-    // Play/skip may need to (re)start the service from the background, so use a
-    // foreground-service intent for those; pause/stop never need to start it.
     return if (Build.VERSION.SDK_INT >= 26 && action != PlaybackStateCompat.ACTION_PAUSE && action != PlaybackStateCompat.ACTION_STOP) {
       PendingIntent.getForegroundService(service, keyCode, intent, PendingIntent.FLAG_IMMUTABLE)
     } else {

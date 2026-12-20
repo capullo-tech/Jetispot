@@ -92,7 +92,6 @@ fun NowPlayingFullscreenComposition(
                 .alpha(1f * bsOffset),
         )
 
-        // main content
         AnimatedVisibility(visible = bsOffset >= 0.99f, enter = fadeIn(), exit = fadeOut()) {
             NowPlayingHeader(
                 stateTitle = stringResource(id = viewModel.getHeaderTitle()),
@@ -114,7 +113,6 @@ fun NowPlayingFullscreenComposition(
                     .padding(horizontal = 16.dp)
             )
         }
-        // composite
 
         if (anySuperProgress != 1f) {
             NowPlayingControls(

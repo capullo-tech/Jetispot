@@ -7,11 +7,6 @@ import xyz.gianlu.librespot.audio.decoders.VorbisOnlyAudioQuality
 import xyz.gianlu.librespot.audio.format.AudioQualityPicker
 import xyz.gianlu.librespot.audio.format.SuperAudioFormat
 
-/**
- * key features:
- * - support not only vorbis (Android also plays MP3)
- * - adaptive quality: don't use the first suitable file if quality is not found
- */
 class LowToHighQualityPicker(
   private val preferredQualityProvider: () -> AudioQuality
 ): AudioQualityPicker {

@@ -136,8 +136,6 @@ fun LargePlaylistHeader(
                     .fillMaxSize()
             )
 
-            // Scrim: darkens the top (status bar + back button) and the bottom (title)
-            // so light foreground content stays legible on any cover art.
             Box(
                 Modifier
                     .background(

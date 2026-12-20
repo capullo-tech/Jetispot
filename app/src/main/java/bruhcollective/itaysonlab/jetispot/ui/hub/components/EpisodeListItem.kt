@@ -125,7 +125,7 @@ fun EpisodeListItem(
 
         Row {
             IconButton(
-                onClick = { /*TODO*/ },
+                onClick = {},
                 Modifier
                     .offset(y = 2.dp)
                     .align(Alignment.CenterVertically)
@@ -137,7 +137,7 @@ fun EpisodeListItem(
             Spacer(Modifier.width(16.dp))
 
             IconButton(
-                onClick = { /*TODO*/ },
+                onClick = {},
                 Modifier
                     .offset(y = 2.dp)
                     .align(Alignment.CenterVertically)

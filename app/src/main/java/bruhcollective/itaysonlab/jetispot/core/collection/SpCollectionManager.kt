@@ -30,7 +30,6 @@ class SpCollectionManager @Inject constructor(
   private val metadataRequester: SpMetadataRequester
 ): DealerClient.MessageListener {
 
-  // it's important to use queuing here
   private val scopeDispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
   private val scope = CoroutineScope(scopeDispatcher + SupervisorJob())
 
@@ -45,7 +44,6 @@ class SpCollectionManager @Inject constructor(
     }
   }
 
-  // scans network collection for tracks, albums, pins and artists
   suspend fun scan() = withContext(scopeDispatcher) {
     performCollectionScan()
     writer.performScan("artist")
@@ -76,8 +74,6 @@ class SpCollectionManager @Inject constructor(
   suspend fun performCollectionScan() {
     writer.performScan("collection")
   }
-
-  // add/remove
 
   suspend fun toggle(id: String) {
     writer.toggle(id)

@@ -48,19 +48,6 @@ class SpCollectionWriter(
 ): CoroutineScope by MainScope() {
   private val pendingWriteOperations = mutableListOf<CollectionWriteOp>()
 
-  /**
-   * scan&add all info needed
-   *
-   * for "collection"
-   * - fetch data (ID's: albums and tracks)
-   * - fetch metadata (albums&tracks - title/artist/picture, also fetch artists to get genre information)
-   * - save to DB
-   *
-   * for "artist" + "ylpin"
-   * - fetch data, metadata and save to DB
-   *
-   * "listenlater" - "My Episodes"
-   */
   suspend fun performScan(of: String) {
     Log.d("SpColManager", "Performing scan of $of")
     try {
@@ -186,10 +173,8 @@ class SpCollectionWriter(
         performCollectionInsert(page.itemsList.associate { Pair(it.uri, it.addedAt) })
 
         if (!page.nextPageToken.isNullOrEmpty()) {
-          // next page
           pToken = page.nextPageToken
         } else {
-          // no more pages remain
           syncToken = page.syncToken
           break
         }
@@ -368,7 +353,7 @@ class SpCollectionWriter(
           CollectionUpdateEntry.Type.ARTIST -> dao.deleteArtists(*del.value.toTypedArray())
           CollectionUpdateEntry.Type.SHOW -> dao.deleteShows(*del.value.toTypedArray())
           CollectionUpdateEntry.Type.EPISODE -> dao.deleteEpisodes(*del.value.toTypedArray())
-          else -> { /* ignore */ }
+          else -> {}
         }
       }
     }
@@ -402,7 +387,7 @@ class SpCollectionWriter(
           }
           Playlist4ApiProto.Op.Kind.UPDATE_ITEM_ATTRIBUTES -> {}
           Playlist4ApiProto.Op.Kind.UPDATE_LIST_ATTRIBUTES -> {}
-          Playlist4ApiProto.Op.Kind.MOV -> {} // TODO
+          Playlist4ApiProto.Op.Kind.MOV -> {}
           null, Playlist4ApiProto.Op.Kind.KIND_UNKNOWN -> {}
         }
       }
@@ -456,7 +441,6 @@ class SpCollectionWriter(
 
   fun pubsubUpdateRootlist(decoded: Playlist4ApiProto.PlaylistModificationInfo) = scope.launch {
     if (decoded.uri.toStringUtf8() == "spotify:user:${spSessionManager.session.username()}:rootlist") {
-      // perform rootlist update
       Log.d("SpColManager", "PubSub rootlist update to rev. ${Revision.byteStringToRevision(decoded.newRevision)}")
       performRootlistScan(updateToRevision = Revision.byteStringToRevision(decoded.newRevision))
     }

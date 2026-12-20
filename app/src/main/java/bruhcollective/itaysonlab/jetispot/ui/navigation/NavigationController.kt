@@ -17,7 +17,6 @@ import bruhcollective.itaysonlab.jetispot.ui.screens.Screen
 value class NavigationController(
   val controller: () -> NavHostController
 ) {
-  // Not recommended
   fun navigate(route: String) = controller().navigate(route)
 
   fun navigate(screen: Screen) = controller().navigate(screen.route)

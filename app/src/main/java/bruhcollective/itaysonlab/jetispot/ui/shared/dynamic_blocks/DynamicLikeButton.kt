@@ -13,7 +13,6 @@ fun DynamicLikeButton(
   modifier: Modifier = Modifier
 ) {
   IconButton(onClick = {
-    // todo
   }, modifier = modifier) {
     Icon(Icons.Rounded.Favorite, contentDescription = null)
   }
