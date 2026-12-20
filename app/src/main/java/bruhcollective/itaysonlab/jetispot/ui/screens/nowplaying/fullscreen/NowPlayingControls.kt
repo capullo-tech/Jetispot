@@ -3,17 +3,49 @@ package bruhcollective.itaysonlab.jetispot.ui.screens.nowplaying.fullscreen
 import android.text.format.DateUtils
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.BottomSheetState
-import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
-import androidx.compose.material.ripple.rememberRipple
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.WavyProgressIndicatorDefaults
+import androidx.compose.material3.rememberSliderState
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -21,18 +53,25 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import bruhcollective.itaysonlab.jetispot.core.SpPlayerServiceManager
 import bruhcollective.itaysonlab.jetispot.core.util.SpUtils
 import bruhcollective.itaysonlab.jetispot.ui.screens.nowplaying.NowPlayingViewModel
-import bruhcollective.itaysonlab.jetispot.ui.shared.*
+import bruhcollective.itaysonlab.jetispot.ui.shared.MarqueeText
+import bruhcollective.itaysonlab.jetispot.ui.shared.PlayPauseButton
+import bruhcollective.itaysonlab.jetispot.ui.shared.PreviewableAsyncImage
+import bruhcollective.itaysonlab.jetispot.ui.shared.PreviewableSyncImage
+import bruhcollective.itaysonlab.jetispot.ui.shared.navClickable
 import com.spotify.metadata.Metadata
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.milliseconds
 
-@OptIn(ExperimentalMaterialApi::class)
 @Composable
 fun NowPlayingControls(
     scope: CoroutineScope,
@@ -88,7 +127,6 @@ private fun ControlsArtwork(
     }
 }
 
-@OptIn(ExperimentalMaterialApi::class)
 @Composable
 private fun ControlsHeader(
     scope: CoroutineScope,
@@ -132,16 +170,51 @@ private fun ControlsSeekbar(
     viewModel: NowPlayingViewModel,
     isVisible: Boolean,
 ) {
-    var isSeekbarDragging by remember { mutableStateOf(false) }
-    var seekbarDraggingProgress by remember { mutableStateOf(0f) }
+    ControlsSeekbar(
+        durationMs = viewModel.currentTrack.value.duration,
+        playbackProgress = if (isVisible) viewModel.currentPosition.value else null,
+        onValueChangeFinished = viewModel::seekTo,
+        isPlaying = viewModel.currentState.value == SpPlayerServiceManager.PlaybackState.Playing,
+        isVisible = isVisible,
+    )
+}
 
-    val durationMs = viewModel.currentTrack.value.duration
-    val progress = if (isVisible) viewModel.currentPosition.value else null
-    val progressRange = progress?.progressRange ?: 0f
-    val progressMs = progress?.progressMilliseconds ?: 0L
+@Composable
+private fun ControlsSeekbar(
+    durationMs: Long,
+    playbackProgress: SpPlayerServiceManager.PlaybackProgress?,
+    onValueChangeFinished: (Long) -> Unit,
+    isPlaying: Boolean,
+    isVisible: Boolean,
+) {
+    val progressRange = playbackProgress?.progressRange ?: 0f
+    val progressMs = playbackProgress?.progressMilliseconds ?: 0L
+    val sliderState = rememberSliderState(progressRange)
 
-    val elapsedSeconds = if (isSeekbarDragging) {
-        (seekbarDraggingProgress * durationMs).toLong() / 1000L
+    val interactionSource = remember { MutableInteractionSource() }
+    val isDragged by interactionSource.collectIsDraggedAsState()
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val isInteracting = isDragged || isPressed
+    val animateWave = isVisible && isPlaying
+    var runWaveOffset by remember { mutableStateOf(animateWave) }
+
+    LaunchedEffect(isVisible, animateWave) {
+        if (!isVisible || animateWave) {
+            runWaveOffset = animateWave
+        } else {
+            delay(500L.milliseconds)
+            runWaveOffset = false
+        }
+    }
+
+    LaunchedEffect(progressRange) {
+        if (!isInteracting) {
+            sliderState.value = progressRange
+        }
+    }
+
+    val elapsedSeconds = if (isInteracting) {
+        (sliderState.value * durationMs).toLong() / 1000L
     } else {
         progressMs / 1000L
     }
@@ -154,17 +227,37 @@ private fun ControlsSeekbar(
         DateUtils.formatElapsedTime(durationMs / 1000L)
     }
 
-    Slider(value = if (isSeekbarDragging) seekbarDraggingProgress else progressRange, colors = SliderDefaults.colors(
-        thumbColor = oppositeColorOfSystem(alpha = 1f),
-        activeTrackColor = oppositeColorOfSystem(alpha = 0.7f),
-        inactiveTrackColor = oppositeColorOfSystem(alpha = 0.35f)
-    ), onValueChange = {
-        isSeekbarDragging = true
-        seekbarDraggingProgress = it
-    }, onValueChangeFinished = {
-        isSeekbarDragging = false
-        viewModel.seekTo((seekbarDraggingProgress * durationMs).toLong())
-    }, modifier = Modifier.padding(horizontal = 8.dp))
+    Slider(
+        state = sliderState,
+        interactionSource = interactionSource,
+        onValueChange = {
+            sliderState.value = it
+        },
+        onValueChangeFinished = {
+            onValueChangeFinished((sliderState.value * durationMs).toLong())
+        },
+        colors = SliderDefaults.colors(
+            thumbColor = oppositeColorOfSystem(alpha = 1f),
+        ),
+        track = { _ ->
+            LinearWavyProgressIndicator(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clearAndSetSemantics {},
+                progress = { sliderState.coercedValueAsFraction },
+                color = oppositeColorOfSystem(alpha = 0.7f),
+                trackColor = oppositeColorOfSystem(alpha = 0.35f),
+                waveSpeed = if (runWaveOffset) {
+                    WavyProgressIndicatorDefaults.LinearDeterminateWavelength
+                } else {
+                    0.dp
+                },
+                amplitude = { if (animateWave) 1f else 0f },
+                stopSize = 0.dp,
+            )
+        },
+        modifier = Modifier.padding(horizontal = 8.dp)
+    )
 
     Row(
         Modifier
@@ -312,8 +405,23 @@ private fun ControlsMainButtons(
                 },
             colors = IconButtonDefaults.iconButtonColors(containerColor = Color.Transparent, contentColor = oppositeColorOfSystem(1f))
         ) {
-            Icon(imageVector = Icons.Rounded.QueueMusic, contentDescription = null)
+            Icon(imageVector = Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null)
         }
     }
 }
 
+@Preview(showBackground = true)
+@Composable
+private fun ControlsSeekbarPreview() {
+    val playbackProgress =
+        SpPlayerServiceManager.PlaybackProgress(androidx.core.util.Pair(0.4F, 2000L))
+    Column {
+        ControlsSeekbar(
+            durationMs = 5000L,
+            playbackProgress = playbackProgress,
+            onValueChangeFinished = {},
+            isPlaying = true,
+            isVisible = true,
+        )
+    }
+}
