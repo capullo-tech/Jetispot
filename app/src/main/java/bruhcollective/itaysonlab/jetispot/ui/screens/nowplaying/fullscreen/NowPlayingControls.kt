@@ -43,6 +43,7 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -195,12 +196,17 @@ private fun ControlsSeekbar(
     val isDragged by interactionSource.collectIsDraggedAsState()
     val isPressed by interactionSource.collectIsPressedAsState()
     val isInteracting = isDragged || isPressed
-    val animateWave = isVisible && isPlaying
+    val animateWave = isVisible && isPlaying && !isDragged
     var runWaveOffset by remember { mutableStateOf(animateWave) }
+    var amplitudeSyncTick by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(isVisible, animateWave) {
-        if (!isVisible || animateWave) {
-            runWaveOffset = animateWave
+        if (!isVisible) {
+            runWaveOffset = false
+        } else if (animateWave) {
+            runWaveOffset = true
+            delay(500L.milliseconds)
+            amplitudeSyncTick++
         } else {
             delay(500L.milliseconds)
             runWaveOffset = false
@@ -252,7 +258,7 @@ private fun ControlsSeekbar(
                 } else {
                     0.dp
                 },
-                amplitude = { if (animateWave) 1f else 0f },
+                amplitude = { if (animateWave && amplitudeSyncTick >= 0) 1f else 0f },
                 stopSize = 0.dp,
             )
         },
@@ -413,13 +419,24 @@ private fun ControlsMainButtons(
 @Preview(showBackground = true)
 @Composable
 private fun ControlsSeekbarPreview() {
-    val playbackProgress =
-        SpPlayerServiceManager.PlaybackProgress(androidx.core.util.Pair(0.4F, 2000L))
+    val durationMs = 5000L
+    var playbackProgress by remember {
+        mutableStateOf(
+            SpPlayerServiceManager.PlaybackProgress(androidx.core.util.Pair(0.4F, 2000L))
+        )
+    }
     Column {
         ControlsSeekbar(
-            durationMs = 5000L,
+            durationMs = durationMs,
             playbackProgress = playbackProgress,
-            onValueChangeFinished = {},
+            onValueChangeFinished = { seekMs ->
+                playbackProgress = SpPlayerServiceManager.PlaybackProgress(
+                    androidx.core.util.Pair(
+                        (seekMs.toFloat() / durationMs).coerceIn(0f, 1f),
+                        seekMs,
+                    )
+                )
+            },
             isPlaying = true,
             isVisible = true,
         )
