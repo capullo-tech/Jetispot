@@ -37,7 +37,6 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.material3.rememberSliderState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -58,6 +57,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import bruhcollective.itaysonlab.jetispot.core.SpPlayerServiceManager
@@ -233,6 +233,10 @@ private fun ControlsSeekbar(
         DateUtils.formatElapsedTime(durationMs / 1000L)
     }
 
+    val sliderColors = SliderDefaults.colors(
+        thumbColor = oppositeColorOfSystem(alpha = 1f),
+    )
+
     Slider(
         state = sliderState,
         interactionSource = interactionSource,
@@ -242,22 +246,26 @@ private fun ControlsSeekbar(
         onValueChangeFinished = {
             onValueChangeFinished((sliderState.value * durationMs).toLong())
         },
-        colors = SliderDefaults.colors(
-            thumbColor = oppositeColorOfSystem(alpha = 1f),
-        ),
+        colors = sliderColors,
+        thumb = {
+            SliderDefaults.Thumb(
+                interactionSource = interactionSource,
+                colors = sliderColors,
+                thumbSize = DpSize(6.dp, 28.dp),
+            )
+        },
         track = { _ ->
             LinearWavyProgressIndicator(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .height(12.dp)
                     .clearAndSetSemantics {},
                 progress = { sliderState.coercedValueAsFraction },
                 color = oppositeColorOfSystem(alpha = 0.7f),
                 trackColor = oppositeColorOfSystem(alpha = 0.35f),
-                waveSpeed = if (runWaveOffset) {
-                    WavyProgressIndicatorDefaults.LinearDeterminateWavelength
-                } else {
-                    0.dp
-                },
+                gapSize = 0.dp,
+                wavelength = 34.dp,
+                waveSpeed = if (runWaveOffset) 21.dp else 0.dp,
                 amplitude = { if (animateWave && amplitudeSyncTick >= 0) 1f else 0f },
                 stopSize = 0.dp,
             )
