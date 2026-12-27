@@ -3,6 +3,7 @@ package bruhcollective.itaysonlab.jetispot.playback.sp
 import bruhcollective.itaysonlab.jetispot.core.util.Log
 import com.spotify.metadata.Metadata
 import xyz.gianlu.librespot.audio.decoders.AudioQuality
+import xyz.gianlu.librespot.audio.decoders.NativeDecoders
 import xyz.gianlu.librespot.audio.decoders.VorbisOnlyAudioQuality
 import xyz.gianlu.librespot.audio.format.AudioQualityPicker
 import xyz.gianlu.librespot.audio.format.SuperAudioFormat
@@ -12,7 +13,13 @@ class LowToHighQualityPicker(
 ): AudioQualityPicker {
   companion object {
     private val ORDER = arrayOf(AudioQuality.LOW, AudioQuality.NORMAL, AudioQuality.HIGH, AudioQuality.VERY_HIGH, AudioQuality.FLAC)
-    private val SUPPORTED_FORMATS = listOf(SuperAudioFormat.VORBIS, SuperAudioFormat.MP3)
+    private val SUPPORTED_FORMATS = buildList {
+      add(SuperAudioFormat.VORBIS)
+      add(SuperAudioFormat.MP3)
+      if (NativeDecoders.isAvailable()) {
+        add(SuperAudioFormat.FLAC)
+      }
+    }
   }
 
   private fun List<Metadata.AudioFile>.filterSupported() = filter { it.hasFileId() && it.hasFormat() }.filter {
