@@ -14,7 +14,8 @@ class SnapcastSinkOutput : SinkOutput {
     @Volatile
     private var active = false
 
-    private var directBuffer: ByteBuffer = ByteBuffer.allocateDirect(INITIAL_DIRECT_BUFFER_BYTES)
+    // Lazily allocated only if the legacy byte[] write(...) overload is invoked directly.
+    private var fallbackDirectBuffer: ByteBuffer? = null
 
     override fun start(format: OutputAudioFormat): Boolean {
         if (format.sampleSizeInBits != 16) {
@@ -29,17 +30,27 @@ class SnapcastSinkOutput : SinkOutput {
         return true
     }
 
+    override fun supportsDirectBuffer(): Boolean = true
+
+    override fun write(buffer: ByteBuffer, offset: Int, len: Int) {
+        if (!active || len <= 0) return
+        writeDirectInternal(buffer, offset, len)
+    }
+
     override fun write(buffer: ByteArray, offset: Int, len: Int) {
         if (!active || len <= 0) return
 
-        ensureCapacity(len)
-        directBuffer.clear()
-        directBuffer.put(buffer, offset, len)
-        directBuffer.flip()
+        val direct = ensureFallbackCapacity(len)
+        direct.clear()
+        direct.put(buffer, offset, len)
+        direct.flip()
+        writeDirectInternal(direct, 0, len)
+    }
 
+    private fun writeDirectInternal(directBuffer: ByteBuffer, baseOffset: Int, len: Int) {
         var pos = 0
         while (pos < len && active) {
-            val written = SnapcastManager.writePcmDirect(directBuffer, pos, len - pos)
+            val written = SnapcastManager.writePcmDirect(directBuffer, baseOffset + pos, len - pos)
             when {
                 written > 0 -> pos += written
                 written == 0 -> {
@@ -50,9 +61,7 @@ class SnapcastSinkOutput : SinkOutput {
                         return
                     }
                 }
-                else -> {
-                    return
-                }
+                else -> return
             }
         }
     }
@@ -74,9 +83,13 @@ class SnapcastSinkOutput : SinkOutput {
         active = false
     }
 
-    private fun ensureCapacity(requiredBytes: Int) {
-        if (directBuffer.capacity() < requiredBytes) {
-            directBuffer = ByteBuffer.allocateDirect(requiredBytes)
+    private fun ensureFallbackCapacity(requiredBytes: Int): ByteBuffer {
+        val current = fallbackDirectBuffer
+        if (current != null && current.capacity() >= requiredBytes) {
+            return current
+        }
+        return ByteBuffer.allocateDirect(maxOf(requiredBytes, INITIAL_DIRECT_BUFFER_BYTES)).also {
+            fallbackDirectBuffer = it
         }
     }
 
