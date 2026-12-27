@@ -2,6 +2,7 @@ package bruhcollective.itaysonlab.jetispot.core
 
 import android.content.Context
 import android.util.Log
+import bruhcollective.itaysonlab.jetispot.proto.AudioQuality
 import com.spotify.metadata.Metadata
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -12,6 +13,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -38,9 +41,26 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class SnapcastManager @Inject constructor(
-    @ApplicationContext private val context: Context,
+class SnapcastManager internal constructor(
+    private val context: Context,
+    private val configurationManager: SpConfigurationManager,
+    private val streamPort: Int,
+    private val controlPort: Int,
+    private val httpPort: Int,
 ) {
+    @Inject
+    constructor(
+        @ApplicationContext context: Context,
+        configurationManager: SpConfigurationManager,
+    ) : this(
+        context = context,
+        configurationManager = configurationManager,
+        streamPort = DEFAULT_STREAM_PORT,
+        controlPort = DEFAULT_CONTROL_PORT,
+        httpPort = DEFAULT_HTTP_PORT,
+    )
+
+    private val serverPorts = intArrayOf(streamPort, controlPort, httpPort)
     private val lock = Any()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -56,10 +76,21 @@ class SnapcastManager @Inject constructor(
     @Volatile
     private var controlStreamId: String? = null
 
+    @Volatile
+    private var streamSampleRate: Int = SnapcastCodecProfile.DEFAULT_SAMPLE_RATE
+
+    @Volatile
+    private var activeProfile: SnapcastCodecProfile = SnapcastCodecProfile.forQuality(AudioQuality.HIGH)
+
+    @Volatile
+    private var pendingProfile: SnapcastCodecProfile? = null
+
     private var attachedPlayer: Player? = null
     private var clientIdleStopJob: Job? = null
     private var serverRecoveryJob: Job? = null
     private var playbackActivationJob: Job? = null
+    private var qualityObserverJob: Job? = null
+    private var codecReconfigureJob: Job? = null
 
     private val propertiesListener = object : Player.EventsListener {
         override fun onContextChanged(player: Player, newUri: String) = Unit
@@ -109,15 +140,107 @@ class SnapcastManager @Inject constructor(
     private val _channelMode = MutableStateFlow(ChannelMode.STEREO)
     val channelMode: StateFlow<ChannelMode> = _channelMode.asStateFlow()
 
+    private val _codecProfile = MutableStateFlow(activeProfile)
+    val codecProfile: StateFlow<SnapcastCodecProfile> = _codecProfile.asStateFlow()
+
+    private fun resolveCodecProfile(
+        quality: AudioQuality = configurationManager.syncPlayerConfig().preferredQuality,
+        sampleRate: Int = streamSampleRate,
+    ): SnapcastCodecProfile {
+        val supported = runCatching { SnapcastNative.supportedServerCodecs() }.getOrNull()
+        return SnapcastCodecProfile.forQuality(
+            quality = quality,
+            sampleRate = sampleRate,
+            supportedServerCodecs = supported,
+        )
+    }
+
+    private fun ensureQualityObserverLocked() {
+        if (qualityObserverJob?.isActive == true) return
+        qualityObserverJob = scope.launch {
+            configurationManager.dataStore.data
+                .map { it.playerConfig.preferredQuality }
+                .distinctUntilChanged()
+                .collect { quality ->
+                    reconfigureServerIfNeeded(resolveCodecProfile(quality = quality))
+                }
+        }
+    }
+
+    private fun reconfigureServerIfNeeded(targetProfile: SnapcastCodecProfile) {
+        synchronized(lock) {
+            pendingProfile = targetProfile
+            if (server?.isRunning != true) {
+                activeProfile = targetProfile
+                _codecProfile.value = targetProfile
+                pendingProfile = null
+                return
+            }
+            if (targetProfile == activeProfile) {
+                codecReconfigureJob?.cancel()
+                codecReconfigureJob = null
+                pendingProfile = null
+                return
+            }
+            if (codecReconfigureJob?.isActive == true) {
+                return
+            }
+            codecReconfigureJob = scope.launch {
+                reconfigureLoop()
+            }
+        }
+    }
+
+    private fun reconfigureLoop() {
+        while (true) {
+            val shouldArmRecovery: Boolean
+            synchronized(lock) {
+                val targetProfile = pendingProfile ?: return
+                if (server?.isRunning != true) {
+                    activeProfile = targetProfile
+                    _codecProfile.value = targetProfile
+                    pendingProfile = null
+                    return
+                }
+                if (targetProfile == activeProfile) {
+                    pendingProfile = null
+                    return
+                }
+                val clientWasRunning = client?.isRunning == true
+                Log.i(
+                    TAG,
+                    "Reconfiguring SnapcastServer codec ${activeProfile.codec} (${activeProfile.sampleFormat}) -> ${targetProfile.codec} (${targetProfile.sampleFormat}, chunkMs=${targetProfile.chunkMs})",
+                )
+                if (clientWasRunning) {
+                    stopClientLocked()
+                }
+                stopServerLocked()
+                val portsReady = waitForServerPortsFree(serverPorts, PORT_WAIT_TIMEOUT_MS)
+                startServerLocked(targetProfile)
+                shouldArmRecovery = !portsReady || canBindPort(streamPort)
+                if (clientWasRunning) {
+                    startClientLocked()
+                }
+            }
+            if (shouldArmRecovery) {
+                scheduleServerRecovery()
+            }
+        }
+    }
+
     fun start(playerProvider: () -> Player?) {
         activeManager = this
+        val desiredProfile = resolveCodecProfile()
         val alreadyHealthy = synchronized(lock) {
             this.playerProvider = playerProvider
-            server?.isRunning == true && !canBindPort(DEFAULT_STREAM_PORT)
+            ensureQualityObserverLocked()
+            server?.isRunning == true &&
+                activeProfile == desiredProfile &&
+                !canBindPort(streamPort)
         }
         if (alreadyHealthy) return
 
-        val portsReady = waitForServerPortsFree(PORT_WAIT_TIMEOUT_MS)
+        val portsReady = waitForServerPortsFree(serverPorts, PORT_WAIT_TIMEOUT_MS)
         if (!portsReady) {
             Log.w(TAG, "Snapcast ports still busy after ${PORT_WAIT_TIMEOUT_MS}ms; starting with recovery armed")
         }
@@ -125,16 +248,18 @@ class SnapcastManager @Inject constructor(
         val shouldArmRecovery: Boolean
         synchronized(lock) {
             this.playerProvider = playerProvider
+            ensureQualityObserverLocked()
+            val targetProfile = resolveCodecProfile()
             val existing = server
-            if (existing?.isRunning == true && !canBindPort(DEFAULT_STREAM_PORT)) {
+            if (existing?.isRunning == true && activeProfile == targetProfile && !canBindPort(streamPort)) {
                 return
             }
             if (existing != null) {
                 stopServerLocked()
             }
 
-            startServerLocked()
-            shouldArmRecovery = !portsReady || canBindPort(DEFAULT_STREAM_PORT)
+            startServerLocked(targetProfile)
+            shouldArmRecovery = !portsReady || canBindPort(streamPort)
 
             val playerState = runCatching { playerProvider()?.stateWrapper?.state }.getOrNull()
             if (playerState != null && playerState.isPlaying && !playerState.isPaused) {
@@ -150,14 +275,18 @@ class SnapcastManager @Inject constructor(
 
     fun ensureServerRunning() {
         val provider = playerProvider ?: return
-        if (server?.isRunning == true && !canBindPort(DEFAULT_STREAM_PORT)) return
+        if (server?.isRunning == true && !canBindPort(streamPort)) return
         scope.launch {
             start(provider)
         }
     }
 
-    fun onPlaybackActive() {
+    fun onPlaybackActive(sampleRate: Int = streamSampleRate) {
         activeManager = this
+        if (sampleRate > 0 && sampleRate != streamSampleRate) {
+            streamSampleRate = sampleRate
+            reconfigureServerIfNeeded(resolveCodecProfile(sampleRate = sampleRate))
+        }
         synchronized(lock) {
             clientIdleStopJob?.cancel()
             clientIdleStopJob = null
@@ -168,7 +297,7 @@ class SnapcastManager @Inject constructor(
                 return
             }
 
-            if (srv?.isRunning == true && !canBindPort(DEFAULT_STREAM_PORT)) {
+            if (srv?.isRunning == true && !canBindPort(streamPort)) {
                 if (cli == null || !cli.isRunning) {
                     startClientLocked()
                 }
@@ -179,14 +308,14 @@ class SnapcastManager @Inject constructor(
         synchronized(lock) {
             if (playbackActivationJob?.isActive == true) return
             playbackActivationJob = scope.launch {
-                val portsReady = waitForServerPortsFree(PORT_WAIT_TIMEOUT_MS)
+                val portsReady = waitForServerPortsFree(serverPorts, PORT_WAIT_TIMEOUT_MS)
                 val needsRecovery: Boolean
                 synchronized(lock) {
-                    if (server == null || server?.isRunning != true || canBindPort(DEFAULT_STREAM_PORT)) {
+                    if (server == null || server?.isRunning != true || canBindPort(streamPort)) {
                         stopServerLocked()
-                        startServerLocked()
+                        startServerLocked(resolveCodecProfile())
                     }
-                    needsRecovery = !portsReady || canBindPort(DEFAULT_STREAM_PORT)
+                    needsRecovery = !portsReady || canBindPort(streamPort)
                     if (client == null || client?.isRunning != true) {
                         startClientLocked()
                     }
@@ -198,7 +327,7 @@ class SnapcastManager @Inject constructor(
         }
     }
 
-    private fun startServerLocked() {
+    private fun startServerLocked(profile: SnapcastCodecProfile = resolveCodecProfile()) {
         SnapcastNative.configureLogging(LogLevel.INFO, TAG)
 
         val controlCallback = object : StreamControlCallback {
@@ -218,28 +347,37 @@ class SnapcastManager @Inject constructor(
 
         val serverConfig = SnapcastAndroid.createServerConfig(
             context = context,
-            codec = DEFAULT_CODEC,
-            sampleFormat = LIBRESPOT_SAMPLE_FORMAT,
-            streamPort = DEFAULT_STREAM_PORT,
-            controlPort = DEFAULT_CONTROL_PORT,
-            httpPort = DEFAULT_HTTP_PORT,
+            codec = profile.codec,
+            sampleFormat = profile.sampleFormat,
+            streamPort = streamPort,
+            controlPort = controlPort,
+            httpPort = httpPort,
             jniStreams = listOf(
                 JniPcmStreamConfig(
                     name = STREAM_NAME,
-                    codec = DEFAULT_CODEC,
-                    sampleFormat = LIBRESPOT_SAMPLE_FORMAT,
+                    codec = profile.codec,
+                    sampleFormat = profile.sampleFormat,
+                    chunkMs = profile.chunkMs,
                     ringBufferMs = RING_BUFFER_MS,
                     controlCallback = controlCallback,
                 ),
             ),
-        ).copy(bufferMs = SERVER_BUFFER_MS)
+        ).copy(
+            chunkMs = profile.chunkMs,
+            bufferMs = SERVER_BUFFER_MS,
+        )
 
         val newServer = SnapcastServer(serverConfig)
         newServer.start()
         server = newServer
         activeServer = newServer
+        activeProfile = profile
+        _codecProfile.value = profile
         _isRunning.value = true
-        Log.i(TAG, "In-process SnapcastServer started (v${SnapcastNative.version()}, stream=$STREAM_NAME)")
+        Log.i(
+            TAG,
+            "In-process SnapcastServer started (v${SnapcastNative.version()}, stream=$STREAM_NAME, codec=${profile.codec}, format=${profile.sampleFormat}, chunkMs=${profile.chunkMs})",
+        )
     }
 
     private fun startClientLocked() {
@@ -248,7 +386,7 @@ class SnapcastManager @Inject constructor(
 
         val clientConfig = SnapcastAndroid.createClientConfig(
             context = context,
-            uri = "tcp://127.0.0.1:$DEFAULT_STREAM_PORT",
+            uri = "tcp://127.0.0.1:$streamPort",
             channelMode = _channelMode.value,
         )
 
@@ -329,17 +467,17 @@ class SnapcastManager @Inject constructor(
                     val hasServer = synchronized(lock) { server != null }
                     if (!hasServer) return@launch
 
-                    if (canBindPort(DEFAULT_STREAM_PORT)) {
+                    if (canBindPort(streamPort)) {
                         val restarted = synchronized(lock) {
                             if (server == null) return@synchronized false
-                            if (!canBindPort(DEFAULT_STREAM_PORT)) return@synchronized false
-                            Log.w(TAG, "SnapcastServer stream port $DEFAULT_STREAM_PORT unbound; restarting server (attempt $attempt)")
+                            if (!canBindPort(streamPort)) return@synchronized false
+                            Log.w(TAG, "SnapcastServer stream port $streamPort unbound; restarting server (attempt $attempt)")
                             stopServerLocked()
                             startServerLocked()
                             true
                         }
-                        if (restarted && !canBindPort(DEFAULT_STREAM_PORT)) {
-                            Log.i(TAG, "SnapcastServer recovered and bound stream port $DEFAULT_STREAM_PORT")
+                        if (restarted && !canBindPort(streamPort)) {
+                            Log.i(TAG, "SnapcastServer recovered and bound stream port $streamPort")
                             return@launch
                         }
                     }
@@ -372,6 +510,9 @@ class SnapcastManager @Inject constructor(
             serverRecoveryJob = null
             playbackActivationJob?.cancel()
             playbackActivationJob = null
+            codecReconfigureJob?.cancel()
+            codecReconfigureJob = null
+            pendingProfile = null
 
             stopClientLocked()
             stopServerLocked()
@@ -387,6 +528,11 @@ class SnapcastManager @Inject constructor(
             serverRecoveryJob = null
             playbackActivationJob?.cancel()
             playbackActivationJob = null
+            codecReconfigureJob?.cancel()
+            codecReconfigureJob = null
+            pendingProfile = null
+            qualityObserverJob?.cancel()
+            qualityObserverJob = null
 
             detachPlayerLocked()
             stopClientLocked()
@@ -534,13 +680,13 @@ class SnapcastManager @Inject constructor(
     companion object {
         private const val TAG = "SnapcastManager"
         const val STREAM_NAME = "RadioCapullo"
-        const val LIBRESPOT_SAMPLE_FORMAT = "44100:16:2"
-        const val DEFAULT_CODEC = "flac"
+        const val LIBRESPOT_SAMPLE_FORMAT = SnapcastCodecProfile.DEFAULT_SAMPLE_FORMAT
+        const val DEFAULT_CODEC = SnapcastCodecProfile.FLAC_CODEC
         const val DEFAULT_STREAM_PORT = 1704
         const val DEFAULT_CONTROL_PORT = 1705
         const val DEFAULT_HTTP_PORT = 1780
         const val RING_BUFFER_MS = 160
-        const val SERVER_BUFFER_MS = 400
+        const val SERVER_BUFFER_MS = 500
 
         private const val ERROR_METHOD_NOT_FOUND = -32601
         private const val ERROR_INVALID_PARAMS = -32602
@@ -552,20 +698,14 @@ class SnapcastManager @Inject constructor(
         private const val SERVER_RECOVERY_INTERVAL_MS = 1_000L
         private const val SERVER_RECOVERY_MAX_ATTEMPTS = 30
 
-        private val SERVER_PORTS = intArrayOf(
-            DEFAULT_STREAM_PORT,
-            DEFAULT_CONTROL_PORT,
-            DEFAULT_HTTP_PORT,
-        )
-
         @Volatile
         private var activeServer: SnapcastServer? = null
 
         @Volatile
         private var activeManager: SnapcastManager? = null
 
-        fun onAudioOutputStarted() {
-            activeManager?.onPlaybackActive()
+        fun onAudioOutputStarted(sampleRate: Int = SnapcastCodecProfile.DEFAULT_SAMPLE_RATE) {
+            activeManager?.onPlaybackActive(sampleRate)
         }
 
         fun writePcmDirect(buffer: ByteBuffer, offset: Int, length: Int): Int {
@@ -586,18 +726,18 @@ class SnapcastManager @Inject constructor(
             }
         }
 
-        private fun areServerPortsFree(): Boolean = SERVER_PORTS.all(::canBindPort)
+        private fun areServerPortsFree(ports: IntArray): Boolean = ports.all(::canBindPort)
 
-        private fun waitForServerPortsFree(timeoutMs: Long): Boolean {
+        private fun waitForServerPortsFree(ports: IntArray, timeoutMs: Long): Boolean {
             val deadline = System.nanoTime() + timeoutMs * 1_000_000L
             while (true) {
-                if (areServerPortsFree()) return true
+                if (areServerPortsFree(ports)) return true
                 if (System.nanoTime() >= deadline) return false
                 try {
                     Thread.sleep(PORT_WAIT_POLL_MS)
                 } catch (_: InterruptedException) {
                     Thread.currentThread().interrupt()
-                    return areServerPortsFree()
+                    return areServerPortsFree(ports)
                 }
             }
         }

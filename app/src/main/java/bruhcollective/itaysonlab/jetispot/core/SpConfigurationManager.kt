@@ -22,9 +22,12 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class SpConfigurationManager @Inject constructor(
-  @ApplicationContext private val appContext: Context,
+class SpConfigurationManager internal constructor(
+  private val prefsFile: File,
 ) {
+  @Inject
+  constructor(@ApplicationContext appContext: Context) : this(File(appContext.filesDir, "spa_prefs"))
+
   companion object {
     val EMPTY = object: DataStore<AppConfig> {
       override val data: Flow<AppConfig> get() = emptyFlow()
@@ -53,7 +56,7 @@ class SpConfigurationManager @Inject constructor(
     } catch (e: InvalidProtocolBufferException) {
       throw CorruptionException("proto parsing failed")
     }
-  }) { File(appContext.filesDir, "spa_prefs") }
+  }) { prefsFile }
 
   fun syncPlayerConfig(): PlayerConfig = runBlocking { dataStore.data.first().playerConfig }
 }

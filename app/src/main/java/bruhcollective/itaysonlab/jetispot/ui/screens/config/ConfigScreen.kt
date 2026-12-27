@@ -42,6 +42,7 @@ class ConfigScreenViewModel @Inject constructor(
           AudioQuality.LOW -> R.string.quality_low
           AudioQuality.NORMAL -> R.string.quality_normal
           AudioQuality.HIGH -> R.string.quality_high
+          AudioQuality.FLAC -> R.string.quality_flac
           else -> R.string.quality_very_high
         }
       )

@@ -226,6 +226,10 @@ dependencies {
     // Data - Proto
     implementation(libs.androidx.datastore)
     implementation(libs.mmkv)
+
+    // Instrumented tests
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
 }
 
 //https://stackoverflow.com/questions/65390807/unresolved-reference-protoc-when-using-gradle-protocol-buffers

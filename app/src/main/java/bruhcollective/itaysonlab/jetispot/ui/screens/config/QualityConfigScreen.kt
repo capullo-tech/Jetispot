@@ -9,6 +9,7 @@ import bruhcollective.itaysonlab.jetispot.core.SpSessionManager
 import bruhcollective.itaysonlab.jetispot.proto.AppConfig
 import bruhcollective.itaysonlab.jetispot.proto.AudioQuality
 import dagger.hilt.android.lifecycle.HiltViewModel
+import xyz.gianlu.librespot.audio.decoders.NativeDecoders
 import javax.inject.Inject
 
 @Composable
@@ -58,6 +59,15 @@ class QualityConfigScreenViewModel @Inject constructor(
                 playerConfig =
                     playerConfig.toBuilder().setPreferredQuality(AudioQuality.VERY_HIGH).build()
             }))
+
+            if (NativeDecoders.isAvailable()) {
+                add(ConfigItem.Radio(R.string.quality_flac, R.string.quality_flac_desc, {
+                    it.playerConfig.preferredQuality == AudioQuality.FLAC
+                }, { true }, {
+                    playerConfig =
+                        playerConfig.toBuilder().setPreferredQuality(AudioQuality.FLAC).build()
+                }))
+            }
         }
 
         add(ConfigItem.Info(R.string.warn_quality))

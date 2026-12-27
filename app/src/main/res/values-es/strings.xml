@@ -22,6 +22,7 @@
     <string name="quality_normal">Normal</string>
     <string name="quality_high">Alta</string>
     <string name="quality_very_high">Muy alta</string>
+    <string name="quality_flac">Sin pérdida</string>
     <string name="config_normalization">Normalización de audio</string>
     <string name="normalization_disabled">Deshabilitado</string>
     <string name="normalization_quiet">Silenciosa</string>
