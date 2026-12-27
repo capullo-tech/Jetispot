@@ -36,7 +36,7 @@ class SnapcastSinkOutput : SinkOutput {
         val frameBytes = format.channels * (format.sampleSizeInBits / 8)
         bytesPerSec = maxOf(1L, format.sampleRate.toLong() * frameBytes)
         active = true
-        SnapcastManager.onAudioOutputStarted()
+        SnapcastManager.onAudioOutputStarted(format.sampleRate.toInt())
         Log.i(TAG, "SnapcastSinkOutput started (${format.sampleRate.toInt()}:${format.sampleSizeInBits}:${format.channels})")
         return true
     }

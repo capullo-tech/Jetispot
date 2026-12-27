@@ -73,8 +73,10 @@ class AuthScreenViewModel @Inject constructor(
         viewModelScope.launch {
             if (spSessionManager.session.getUserAttribute("player-license") == "premium") {
                 modifyDatastore {
-                    playerConfig =
-                        playerConfig.toBuilder().setPreferredQuality(AudioQuality.VERY_HIGH).build()
+                    if (playerConfig.preferredQuality == AudioQuality.HIGH) {
+                        playerConfig =
+                            playerConfig.toBuilder().setPreferredQuality(AudioQuality.VERY_HIGH).build()
+                    }
                 }
             }
         }

@@ -36,6 +36,8 @@
     <string name="quality_high_desc" translatable="false">~ 160kbit/s</string>
     <string name="quality_very_high">Very high</string>
     <string name="quality_very_high_desc" translatable="false">~ 320kbit/s</string>
+    <string name="quality_flac">Lossless</string>
+    <string name="quality_flac_desc" translatable="false">FLAC</string>
 
     <string name="config_normalization">Audio normalization</string>
     <string name="normalization_disabled">Disabled</string>

@@ -27,22 +27,35 @@ class LowToHighQualityPicker(
   }
 
   override fun getFile(files: MutableList<Metadata.AudioFile>): Metadata.AudioFile? {
-    Log.d("LtHQP", "available quality: ${files.joinToString { it.format.name }}, preferred: ${preferredQualityProvider().name}")
-    val preferredFiles = preferredQualityProvider().getMatches(files).filterSupported()
-    if (preferredFiles.isEmpty()) {
-      Log.d("LtHQP", "=> not found, searching for other")
-      ORDER.forEach { aq ->
-        val ordered = aq.getMatches(files).filterSupported()
-        if (ordered.isNotEmpty()) {
-          Log.d("LtHQP", "=> [${aq.name}] found: ${ordered.joinToString { it.format.name }}")
-          return ordered[0]
-        }
-      }
-      Log.d("LtHQP", "=> still not found")
-      return null
-    } else {
+    val preferred = preferredQualityProvider()
+    Log.d("LtHQP", "available quality: ${files.joinToString { it.format.name }}, preferred: ${preferred.name}")
+    val preferredFiles = preferred.getMatches(files).filterSupported()
+    if (preferredFiles.isNotEmpty()) {
       Log.d("LtHQP", "=> found: ${preferredFiles.joinToString { it.format.name }}")
       return preferredFiles[0]
     }
+
+    Log.d("LtHQP", "=> not found, searching for closest fallback")
+    val preferredIdx = ORDER.indexOf(preferred).takeIf { it >= 0 } ?: (ORDER.size - 1)
+    // Prefer closest lower quality first (e.g. FLAC -> VERY_HIGH -> HIGH -> NORMAL),
+    // then search upward only if no lower supported format exists (e.g. LOW AAC -> NORMAL Vorbis).
+    for (i in (preferredIdx - 1) downTo 0) {
+      val aq = ORDER[i]
+      val matches = aq.getMatches(files).filterSupported()
+      if (matches.isNotEmpty()) {
+        Log.d("LtHQP", "=> [${aq.name}] found: ${matches.joinToString { it.format.name }}")
+        return matches[0]
+      }
+    }
+    for (i in (preferredIdx + 1) until ORDER.size) {
+      val aq = ORDER[i]
+      val matches = aq.getMatches(files).filterSupported()
+      if (matches.isNotEmpty()) {
+        Log.d("LtHQP", "=> [${aq.name}] found: ${matches.joinToString { it.format.name }}")
+        return matches[0]
+      }
+    }
+    Log.d("LtHQP", "=> still not found")
+    return null
   }
 }
