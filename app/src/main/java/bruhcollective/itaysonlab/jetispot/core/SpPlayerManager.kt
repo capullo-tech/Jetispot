@@ -60,7 +60,7 @@ class SpPlayerManager @Inject constructor(
           setOutputClass(SnapcastSinkOutput::class.java.name)
 
           val config = configurationManager.syncPlayerConfig()
-          setCrossfadeDuration(config.crossfade)
+          setCrossfadeDuration(config.crossfade.coerceAtLeast(0) * 1000)
           setEnableNormalisation(config.normalization)
           setAutoplayEnabled(config.autoplay)
           setPreloadEnabled(config.preload)
