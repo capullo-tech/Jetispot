@@ -7,12 +7,21 @@ import xyz.gianlu.librespot.player.mixing.output.OutputAudioFormat
 import xyz.gianlu.librespot.player.mixing.output.SinkException
 import xyz.gianlu.librespot.player.mixing.output.SinkOutput
 import java.nio.ByteBuffer
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 @Keep
 class SnapcastSinkOutput : SinkOutput {
 
     @Volatile
     private var active = false
+
+    @Volatile
+    private var bytesPerSec = DEFAULT_BYTES_PER_SEC
+
+    private val backpressureLock = ReentrantLock()
+    private val backpressureWake = backpressureLock.newCondition()
 
     // Lazily allocated only if the legacy byte[] write(...) overload is invoked directly.
     private var fallbackDirectBuffer: ByteBuffer? = null
@@ -24,6 +33,8 @@ class SnapcastSinkOutput : SinkOutput {
         if (format.channels != 2) {
             throw SinkException("Unsupported channel count: ${format.channels}", null)
         }
+        val frameBytes = format.channels * (format.sampleSizeInBits / 8)
+        bytesPerSec = maxOf(1L, format.sampleRate.toLong() * frameBytes)
         active = true
         SnapcastManager.onAudioOutputStarted()
         Log.i(TAG, "SnapcastSinkOutput started (${format.sampleRate.toInt()}:${format.sampleSizeInBits}:${format.channels})")
@@ -50,15 +61,23 @@ class SnapcastSinkOutput : SinkOutput {
     private fun writeDirectInternal(directBuffer: ByteBuffer, baseOffset: Int, len: Int) {
         var pos = 0
         while (pos < len && active) {
-            val written = SnapcastManager.writePcmDirect(directBuffer, baseOffset + pos, len - pos)
+            val remaining = len - pos
+            val written = SnapcastManager.writePcmDirect(directBuffer, baseOffset + pos, remaining)
             when {
                 written > 0 -> pos += written
                 written == 0 -> {
-                    try {
-                        Thread.sleep(BACKPRESSURE_SLEEP_MS)
-                    } catch (_: InterruptedException) {
-                        Thread.currentThread().interrupt()
-                        return
+                    // Pace backoff to the remaining audio block duration (8-16 ms) rather than
+                    // waking every 5 ms, and wake immediately if stop()/release()/close() is called.
+                    val waitMs = ((remaining * 1000L) / bytesPerSec)
+                        .coerceIn(MIN_BACKPRESSURE_WAIT_MS, MAX_BACKPRESSURE_WAIT_MS)
+                    backpressureLock.withLock {
+                        if (!active) return
+                        try {
+                            backpressureWake.await(waitMs, TimeUnit.MILLISECONDS)
+                        } catch (_: InterruptedException) {
+                            Thread.currentThread().interrupt()
+                            return
+                        }
                     }
                 }
                 else -> return
@@ -71,16 +90,23 @@ class SnapcastSinkOutput : SinkOutput {
     override fun flush() {
     }
 
-    override fun stop() {
+    private fun deactivate() {
         active = false
+        backpressureLock.withLock {
+            backpressureWake.signalAll()
+        }
+    }
+
+    override fun stop() {
+        deactivate()
     }
 
     override fun release() {
-        active = false
+        deactivate()
     }
 
     override fun close() {
-        active = false
+        deactivate()
     }
 
     private fun ensureFallbackCapacity(requiredBytes: Int): ByteBuffer {
@@ -96,6 +122,8 @@ class SnapcastSinkOutput : SinkOutput {
     companion object {
         private const val TAG = "SnapcastSinkOutput"
         private const val INITIAL_DIRECT_BUFFER_BYTES = 16 * 1024
-        private const val BACKPRESSURE_SLEEP_MS = 5L
+        private const val DEFAULT_BYTES_PER_SEC = 44_100L * 4L
+        private const val MIN_BACKPRESSURE_WAIT_MS = 8L
+        private const val MAX_BACKPRESSURE_WAIT_MS = 16L
     }
 }
