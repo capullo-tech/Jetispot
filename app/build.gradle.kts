@@ -12,9 +12,9 @@ plugins {
     alias(libs.plugins.moshix)
 }
 
-val versionMajor = 0
-val versionMinor = 1
-val versionPatch = 6
+val versionMajor = 1
+val versionMinor = 0
+val versionPatch = 0
 val versionBuild = 0
 val isStable = true
 
@@ -48,7 +48,7 @@ android {
 
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.compileSdk.get().toInt()
-        versionCode = 1000
+        versionCode = 2000
         versionName = StringBuilder("${versionMajor}.${versionMinor}.${versionPatch}").apply {
             if (!isStable) append("-beta.${versionBuild}")
         }.toString()
@@ -135,6 +135,10 @@ kotlin {
         jvmTarget = JvmTarget.fromTarget("17")
         optIn.add("kotlin.RequiresOptIn")
     }
+}
+
+composeCompiler {
+    stabilityConfigurationFiles.add(project.layout.projectDirectory.file("compose_compiler_config.conf"))
 }
 
 androidComponents {

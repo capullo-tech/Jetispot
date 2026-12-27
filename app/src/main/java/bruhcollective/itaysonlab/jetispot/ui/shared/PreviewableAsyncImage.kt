@@ -25,23 +25,14 @@ import androidx.compose.ui.unit.dp
 import bruhcollective.itaysonlab.jetispot.ui.ext.compositeSurfaceElevation
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import coil.size.Precision
 import coil.size.Scale
 import coil.transform.RoundedCornersTransformation
-
-private var cachedPlaceholderColor: Color = Color.Unspecified
-private var cachedPlaceholderPainter: ColorPainter? = null
 
 @Composable
 private fun rememberPlaceholderPainter(): ColorPainter {
   val color = MaterialTheme.colorScheme.compositeSurfaceElevation(8.dp)
-  val cached = cachedPlaceholderPainter
-  if (cached != null && cachedPlaceholderColor == color) {
-    return cached
-  }
-  return ColorPainter(color).also {
-    cachedPlaceholderColor = color
-    cachedPlaceholderPainter = it
-  }
+  return remember(color) { ColorPainter(color) }
 }
 
 @Composable
@@ -65,6 +56,7 @@ fun PreviewableAsyncImage(
       ImageRequest.Builder(context)
         .data(imageUrl)
         .crossfade(false)
+        .precision(Precision.INEXACT)
         .apply {
           if (sizePx > 0) {
             size(sizePx, sizePx)

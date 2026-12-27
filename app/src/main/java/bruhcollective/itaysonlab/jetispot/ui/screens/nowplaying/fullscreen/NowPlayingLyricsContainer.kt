@@ -51,17 +51,29 @@ fun NowPlayingLyricsContainer(
         SpLyricsController.LyricsState.Unavailable -> "No lyrics available"
     }
 
+    val backdropAlpha = if (lyricsState == SpLyricsController.LyricsState.Unavailable) 0.12f else 0.2f
+    val backdropColor = viewModel.currentBgColor.value.let { bg ->
+        if (bg == Color.Transparent) oppositeColorOfSystem(alpha = backdropAlpha) else bg.copy(alpha = backdropAlpha)
+    }
+
+    val lyricsCoordsHolder = androidx.compose.runtime.remember {
+        arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1)
+    }
+
     Column(
         modifier = Modifier
             .padding(horizontal = 16.dp)
             .clip(RoundedCornerShape(12.dp))
+            .background(backdropColor)
             .clickable(enabled = isReady) {
+                lyricsCoordsHolder[0]?.takeIf { it.isAttached }?.let { coords ->
+                    viewModel.lyricsCardParams = coords.positionInWindow() to coords.size
+                }
                 setLyricsOpened(!lyricsOpened)
             }
             .onGloballyPositioned { coords ->
-                viewModel.lyricsCardParams = coords.positionInWindow() to coords.size
+                lyricsCoordsHolder[0] = coords
             }
-            .background(Color.Transparent)
             .fillMaxWidth()
             .padding(16.dp)
             .alpha(contentAlpha)

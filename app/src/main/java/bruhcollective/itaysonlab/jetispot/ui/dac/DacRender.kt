@@ -9,13 +9,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import bruhcollective.itaysonlab.jetispot.BuildConfig
 import bruhcollective.itaysonlab.jetispot.proto.ErrorComponent
+import bruhcollective.itaysonlab.jetispot.ui.dac.components_home.CarouselSectionBinder
 import bruhcollective.itaysonlab.jetispot.ui.dac.components_home.MediumActionCardBinder
 import bruhcollective.itaysonlab.jetispot.ui.dac.components_home.PromoCardBinder
+import bruhcollective.itaysonlab.jetispot.ui.dac.components_home.PromoCardUiBinder
 import bruhcollective.itaysonlab.jetispot.ui.dac.components_home.RecentlyPlayedSectionComponentBinder
 import bruhcollective.itaysonlab.jetispot.ui.dac.components_home.RecsplanationHeadingComponentBinder
 import bruhcollective.itaysonlab.jetispot.ui.dac.components_home.RecsplanationHeadingSingleTextComponentBinder
+import bruhcollective.itaysonlab.jetispot.ui.dac.components_home.RecsplanationHeadingSingleTextUiBinder
+import bruhcollective.itaysonlab.jetispot.ui.dac.components_home.RecsplanationHeadingUiBinder
 import bruhcollective.itaysonlab.jetispot.ui.dac.components_home.SectionComponentBinder
 import bruhcollective.itaysonlab.jetispot.ui.dac.components_home.SectionHeaderComponentBinder
+import bruhcollective.itaysonlab.jetispot.ui.dac.components_home.ShortcutRowBinder
 import bruhcollective.itaysonlab.jetispot.ui.dac.components_home.ShortcutsBinder
 import bruhcollective.itaysonlab.jetispot.ui.dac.components_home.SmallActionCardBinder
 import bruhcollective.itaysonlab.jetispot.ui.dac.components_home.ToolbarComponent2Binder
@@ -51,6 +56,43 @@ import com.spotify.planoverview.v1.MultiUserMemberComponent
 import com.spotify.planoverview.v1.SingleUserPrepaidComponent
 import com.spotify.planoverview.v1.SingleUserRecurringComponent
 import com.spotify.planoverview.v1.SingleUserTrialComponent
+
+@Composable
+fun DacRenderUi(
+  item: DacUiItem
+) {
+  when (item) {
+    is DacUiItem.ShortcutRow -> ShortcutRowBinder(item.left, item.right)
+    is DacUiItem.SectionHeader -> SectionHeaderComponentBinder(item.title)
+    is DacUiItem.CarouselSection -> CarouselSectionBinder(item.cards)
+    is DacUiItem.SmallActionCard -> SmallActionCardBinder(
+      title = item.title,
+      subtitle = item.subtitle,
+      navigateUri = item.navigateUri,
+      likeUri = item.likeUri,
+      imageUri = item.imageUri,
+      imagePlaceholder = item.imagePlaceholder,
+      playCommand = item.playCommand,
+    )
+    is DacUiItem.MediumActionCard -> MediumActionCardBinder(
+      title = item.title,
+      subtitle = item.subtitle,
+      contentType = item.contentTypeLabel,
+      fact = item.fact,
+      gradientColorInt = item.gradientColorInt,
+      navigateUri = item.navigateUri,
+      likeUri = item.likeUri,
+      imageUri = item.imageUri,
+      imagePlaceholder = item.imagePlaceholder,
+      playCommand = item.playCommand,
+    )
+    is DacUiItem.PromoCard -> PromoCardUiBinder(item)
+    is DacUiItem.RecsplanationHeading -> RecsplanationHeadingUiBinder(item)
+    is DacUiItem.RecsplanationSingleText -> RecsplanationHeadingSingleTextUiBinder(item)
+    is DacUiItem.RawProto -> DacRender(item.message)
+    is DacUiItem.FilterBar -> Unit
+  }
+}
 
 @Composable
 fun DacRender(

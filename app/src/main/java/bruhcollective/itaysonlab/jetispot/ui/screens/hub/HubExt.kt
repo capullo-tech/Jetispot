@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListPrefetchStrategy
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -27,8 +29,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -101,7 +103,9 @@ fun HubScaffold(
                                     appBarTitle,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.alpha(scrollBehavior.state.overlappedFraction)
+                                    modifier = Modifier.graphicsLayer {
+                                        alpha = scrollBehavior.state.overlappedFraction
+                                    }
                                 )
                             },
                             navigationIcon = {
@@ -125,8 +129,10 @@ fun HubScaffold(
                     .nestedScroll(scrollBehavior.nestedScrollConnection),
                 contentWindowInsets = WindowInsets(top = 0.dp)
             ) { padding ->
+                val listState = rememberLazyListState()
                 CompositionLocalProvider(LocalHubScreenDelegate provides viewModel) {
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier
                             .fillMaxHeight()
                             .let { if (toolbarOptions.alwaysVisible) it.padding(padding) else it }
@@ -136,7 +142,7 @@ fun HubScaffold(
                             if (header != null) {
                                 item(
                                     key = header.id,
-                                    contentType = header.component.javaClass.simpleName,
+                                    contentType = header.component,
                                 ) {
                                     HubBinder(header)
                                 }
@@ -144,10 +150,8 @@ fun HubScaffold(
                             items(
                                 body,
                                 key = { it.id },
-                                contentType = { it.component.javaClass.simpleName }) {
-                                Box(modifier = Modifier.animateItem()) {
-                                    HubBinder(it)
-                                }
+                                contentType = { it.component }) {
+                                HubBinder(it)
                             }
                         }
                     }

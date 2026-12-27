@@ -2,8 +2,6 @@ package bruhcollective.itaysonlab.jetispot.ui.screens.nowplaying
 
 import android.content.Context
 import androidx.collection.LruCache
-import androidx.compose.material.BottomSheetState
-import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -95,8 +93,7 @@ class NowPlayingViewModel @Inject constructor(
     }
   }
 
-  @OptIn(ExperimentalMaterialApi::class)
-  fun navigateToSource(scope: CoroutineScope, sheetState: BottomSheetState, navigationController: NavigationController) {
+  fun navigateToSource(scope: CoroutineScope, sheetState: NowPlayingSheetState, navigationController: NavigationController) {
     val uri = currentContextUri.value
     if (uri.isEmpty()) return
     val parts = uri.split(":").drop(1).let { if (it.firstOrNull() == "user") it.drop(2) else it }
@@ -105,8 +102,8 @@ class NowPlayingViewModel @Inject constructor(
     scope.launch { sheetState.collapse() }
     navigationController.navigate(uri)
   }
-  @OptIn(ExperimentalMaterialApi::class)
-  fun navigateToArtist(scope: CoroutineScope, sheetState: BottomSheetState, navigationController: NavigationController) {
+
+  fun navigateToArtist(scope: CoroutineScope, sheetState: NowPlayingSheetState, navigationController: NavigationController) {
     val track = getCurrentTrackAsMetadata() ?: return
     scope.launch { sheetState.collapse() }
     navigationController.navigate(
@@ -118,6 +115,10 @@ class NowPlayingViewModel @Inject constructor(
 
   init {
     spPlayerServiceManager.registerExtra(this)
+    val initialTrackId = currentTrack.value.id
+    if (initialTrackId.isNotEmpty()) {
+      observeLikedState(initialTrackId)
+    }
     val initialIndex = currentQueuePosition.value
     if (initialIndex in currentQueue.value.indices) {
       onTrackIndexChanged(initialIndex)
@@ -133,6 +134,7 @@ class NowPlayingViewModel @Inject constructor(
   override fun onTrackIndexChanged(new: Int) {
     val track = currentQueue.value.getOrNull(new) ?: return
     uiOnTrackIndexChanged.invoke(new)
+    observeLikedState(currentTrack.value.id)
 
     spLyricsController.setSong(track, currentPosition.value.progressMilliseconds)
 

@@ -1,5 +1,6 @@
 package bruhcollective.itaysonlab.jetispot.ui.dac.components_home
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -9,6 +10,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import bruhcollective.itaysonlab.jetispot.ui.ext.compositeSurfaceElevation
+import bruhcollective.itaysonlab.jetispot.ui.navigation.LocalNavigationController
 import bruhcollective.itaysonlab.jetispot.ui.shared.MediumText
 import bruhcollective.itaysonlab.jetispot.ui.shared.PreviewableAsyncImage
 import bruhcollective.itaysonlab.jetispot.ui.shared.Subtext
@@ -27,17 +29,21 @@ fun SmallActionCardBinder(
   imagePlaceholder: String,
   playCommand: PlayCommand
 ) {
+  val navController = LocalNavigationController.current
   Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.compositeSurfaceElevation(3.dp)), modifier = Modifier
     .padding(horizontal = 16.dp, vertical = 8.dp)
     .height(120.dp)
     .fillMaxWidth()
-    .navClickable { navController ->
-      navController.navigate(navigateUri)
-    }) {
+    .clickable { navController.navigate(navigateUri) }) {
     Row {
-      PreviewableAsyncImage(imageUrl = imageUri, placeholderType = imagePlaceholder, modifier = Modifier
-        .fillMaxHeight()
-        .width(120.dp))
+      PreviewableAsyncImage(
+        imageUrl = imageUri,
+        placeholderType = imagePlaceholder,
+        size = 120.dp,
+        modifier = Modifier
+          .fillMaxHeight()
+          .width(120.dp)
+      )
       Box(
         Modifier
           .fillMaxSize()

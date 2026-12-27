@@ -27,6 +27,7 @@ fun LargerRow(
         PreviewableAsyncImage(
             imageUrl = item.images?.main?.uri,
             placeholderType = item.images?.main?.placeholder,
+            size = 72.dp,
             modifier = Modifier
               .size(72.dp)
               .padding(end = 16.dp)

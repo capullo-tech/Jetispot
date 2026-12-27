@@ -26,26 +26,19 @@ fun TwoColumnAndImageBlock(
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
-        if (artworkUri!!.startsWith("spotify:image")) {
-            val imageId = remember { artworkUri }
-            PreviewableAsyncImage(
-                imageUrl = remember(artworkUri) {
-                    artworkUri.let {
-                        "https://i.scdn.co/image/" + ImageId.fromUri(
-                            imageId
-                        ).hexId()
-                    }
-                }, placeholderType = "track", modifier = Modifier
-                    .size(48.dp)
-            )
-        } else {
-            PreviewableAsyncImage(
-                imageUrl = artworkUri,
-                modifier = Modifier
-                    .size(48.dp),
-                placeholderType = "track"
-            )
+        val resolvedImageUrl = remember(artworkUri) {
+            if (artworkUri != null && artworkUri.startsWith("spotify:image")) {
+                "https://i.scdn.co/image/" + ImageId.fromUri(artworkUri).hexId()
+            } else {
+                artworkUri
+            }
         }
+        PreviewableAsyncImage(
+            imageUrl = resolvedImageUrl,
+            placeholderType = "track",
+            size = 48.dp,
+            modifier = Modifier.size(48.dp)
+        )
 
         Column(
             Modifier

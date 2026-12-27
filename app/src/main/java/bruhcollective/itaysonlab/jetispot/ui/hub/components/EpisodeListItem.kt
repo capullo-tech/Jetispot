@@ -17,6 +17,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,8 +44,16 @@ fun EpisodeListItem(
     val episode = remember(item) { item.custom!!["episode"] as Metadata.Episode }
     val episodeUri = remember(item) { item.custom?.get("episodeUri") as? String }
     val playerManager = LocalPlayerServiceManager.current
-    val isCurrentEpisode = !episodeUri.isNullOrEmpty() && playerManager?.currentTrack?.value?.id == episodeUri
-    val isPlayingEpisode = isCurrentEpisode && playerManager?.playbackState?.value == SpPlayerServiceManager.PlaybackState.Playing
+    val isCurrentEpisode by remember(episodeUri, playerManager) {
+        derivedStateOf {
+            !episodeUri.isNullOrEmpty() && playerManager?.currentTrack?.value?.id == episodeUri
+        }
+    }
+    val isPlayingEpisode by remember(episodeUri, playerManager) {
+        derivedStateOf {
+            isCurrentEpisode && playerManager?.playbackState?.value == SpPlayerServiceManager.PlaybackState.Playing
+        }
+    }
 
     val imageUrl = remember(episode) {
         val fileId = episode.coverImage.imageList.firstOrNull { it.size == Metadata.Image.Size.DEFAULT }?.fileId
@@ -70,7 +80,10 @@ fun EpisodeListItem(
     ) {
         Row {
             PreviewableAsyncImage(
-                imageUrl = imageUrl, placeholderType = "podcast", modifier = Modifier
+                imageUrl = imageUrl,
+                placeholderType = "podcast",
+                size = 56.dp,
+                modifier = Modifier
                     .size(56.dp)
                     .clip(RoundedCornerShape(8.dp))
             )

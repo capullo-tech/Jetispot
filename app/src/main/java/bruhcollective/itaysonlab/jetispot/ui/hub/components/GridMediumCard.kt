@@ -33,6 +33,7 @@ fun GridMediumCard(
         PreviewableAsyncImage(
             imageUrl = item.images?.main?.uri,
             placeholderType = item.images?.main?.placeholder,
+            size = size,
             modifier = Modifier
                 .size(size)
                 .clip(

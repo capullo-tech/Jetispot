@@ -23,6 +23,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import bruhcollective.itaysonlab.jetispot.ui.dac.DacToolbarActionUi
+import bruhcollective.itaysonlab.jetispot.ui.dac.DacToolbarUi
 import bruhcollective.itaysonlab.jetispot.ui.dac.LocalDacDelegate
 import bruhcollective.itaysonlab.jetispot.ui.ext.dynamicUnpack
 import bruhcollective.itaysonlab.jetispot.ui.navigation.LocalNavigationController
@@ -31,6 +33,50 @@ import com.spotify.home.dac.component.v1.proto.ToolbarItemFeedComponent
 import com.spotify.home.dac.component.v1.proto.ToolbarItemListeningHistoryComponent
 import com.spotify.home.dac.component.v1.proto.ToolbarItemSettingsComponent
 import com.spotify.home.dac.component.v2.proto.ToolbarComponentV2
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DacToolbarBinder(
+  toolbar: DacToolbarUi
+) {
+  TopAppBar(
+    title = {
+      Text(toolbar.dayPartMessage, fontWeight = FontWeight.SemiBold)
+    },
+    actions = {
+      toolbar.actions.forEach { action ->
+        val icon = when (action.kind) {
+          DacToolbarActionUi.Kind.Feed -> Icons.Rounded.Notifications
+          DacToolbarActionUi.Kind.History -> Icons.Rounded.History
+          DacToolbarActionUi.Kind.Settings -> Icons.Rounded.Settings
+        }
+        ToolbarItem(icon, action.navigateUri, action.title)
+      }
+    },
+    modifier = Modifier.statusBarsPadding(),
+    windowInsets = WindowInsets(top = 0.dp),
+    navigationIcon = {
+      val profileUri = toolbar.profileImageUri
+      if (profileUri != null) {
+        val navController = LocalNavigationController.current
+        IconButton(
+          onClick = { navController.navigate("spotify:config") },
+          modifier = Modifier.padding(start = 8.dp, end = 6.dp)
+        ) {
+          PreviewableAsyncImage(
+            imageUrl = profileUri,
+            placeholderType = "user",
+            size = 36.dp,
+            modifier = Modifier
+              .size(36.dp)
+              .border(1.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+              .clip(CircleShape)
+          )
+        }
+      }
+    }
+  )
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -56,7 +102,7 @@ fun ToolbarComponent2Binder(
     IconButton(onClick = {
       navController.navigate("spotify:config")
     }, modifier = Modifier.padding(start = 8.dp, end = 6.dp)) {
-      PreviewableAsyncImage(imageUrl = item.profileButton.imageUri, placeholderType = "user", modifier = Modifier.size(36.dp).border(1.dp, MaterialTheme.colorScheme.onSurface, CircleShape).clip(CircleShape))
+      PreviewableAsyncImage(imageUrl = item.profileButton.imageUri, placeholderType = "user", size = 36.dp, modifier = Modifier.size(36.dp).border(1.dp, MaterialTheme.colorScheme.onSurface, CircleShape).clip(CircleShape))
     }
   })
 }

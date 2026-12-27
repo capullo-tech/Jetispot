@@ -42,6 +42,99 @@ import bruhcollective.itaysonlab.jetispot.ui.shared.PreviewableAsyncImage
 private val libraryThumbShape = RoundedCornerShape(8.dp)
 
 @Composable
+fun YlUiRenderer(
+  item: LibraryUiItem,
+  modifier: Modifier
+) {
+  if (item.isPinned) {
+    Row(modifier) {
+      val isPredef = item.predefType != null && item.predefType != PredefCeType.ROOTLIST
+      if (isPredef) {
+        ImagePreview(
+          when (item.predefType) {
+            PredefCeType.COLLECTION -> Icons.Rounded.Favorite
+            PredefCeType.EPISODES -> Icons.Rounded.Podcasts
+            PredefCeType.YOUR_EPISODES -> Icons.Rounded.Bookmark
+            PredefCeType.ROOTLIST, null -> Icons.Rounded.PlaylistPlay
+          },
+          true,
+          modifier = Modifier
+            .size(64.dp)
+            .clip(libraryThumbShape)
+        )
+      } else if (item.imageUrl.isNullOrEmpty()) {
+        ImagePreview(
+          Icons.Rounded.Photo,
+          false,
+          modifier = Modifier
+            .size(64.dp)
+            .clip(libraryThumbShape)
+        )
+      } else {
+        PreviewableAsyncImage(
+          imageUrl = item.imageUrl,
+          placeholderType = item.imagePlaceholder,
+          size = 64.dp,
+          modifier = Modifier
+            .size(64.dp)
+            .clip(libraryThumbShape)
+        )
+      }
+
+      Column(
+        Modifier
+          .padding(start = 16.dp)
+          .align(Alignment.CenterVertically)
+      ) {
+        Text(
+          text = when (item.predefType) {
+            PredefCeType.COLLECTION -> stringResource(R.string.liked_songs)
+            PredefCeType.EPISODES -> stringResource(R.string.new_episodes)
+            PredefCeType.YOUR_EPISODES -> stringResource(R.string.your_episodes)
+            else -> item.title
+          },
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis
+        )
+        Row(Modifier.padding(top = 4.dp)) {
+          Icon(
+            Icons.Rounded.PushPin,
+            tint = MaterialTheme.colorScheme.primary,
+            contentDescription = null,
+            modifier = Modifier
+              .size(16.dp)
+              .align(Alignment.CenterVertically)
+          )
+          Text(
+            text = when (item.predefType) {
+              PredefCeType.COLLECTION -> stringResource(R.string.liked_songs_desc, item.predefDyn)
+              PredefCeType.EPISODES -> stringResource(R.string.new_episodes_desc, item.predefDyn)
+              PredefCeType.YOUR_EPISODES -> stringResource(R.string.saved_episodes)
+              else -> item.subtitle.orEmpty()
+            },
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+              .padding(start = 6.dp)
+              .align(Alignment.CenterVertically)
+          )
+        }
+      }
+    }
+  } else {
+    YLRGenericItem(
+      picUrl = item.imageUrl.orEmpty(),
+      picCircle = item.isCircle,
+      picPlaceholder = item.imagePlaceholder,
+      title = item.title,
+      subtitle = item.subtitle,
+      modifier = modifier
+    )
+  }
+}
+
+@Composable
 fun YlRenderer(
   item: CollectionEntry,
   modifier: Modifier

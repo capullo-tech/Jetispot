@@ -50,7 +50,11 @@ fun Carousel(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.padding(horizontal = if (isSurroundedWithPadding) 0.dp else 16.dp)
         ) {
-            items(item.children ?: listOf()) { cItem ->
+            items(
+                items = item.children ?: emptyList(),
+                key = { it.id },
+                contentType = { it.component }
+            ) { cItem ->
                 HubBinder(cItem)
             }
         }
