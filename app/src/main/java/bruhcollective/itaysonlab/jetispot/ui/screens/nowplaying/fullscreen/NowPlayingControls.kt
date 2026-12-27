@@ -7,6 +7,7 @@ import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.BottomSheetState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Favorite
@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import bruhcollective.itaysonlab.jetispot.core.SpPlayerServiceManager
 import bruhcollective.itaysonlab.jetispot.core.util.SpUtils
+import bruhcollective.itaysonlab.jetispot.ui.screens.nowplaying.NowPlayingSheetState
 import bruhcollective.itaysonlab.jetispot.ui.screens.nowplaying.NowPlayingViewModel
 import bruhcollective.itaysonlab.jetispot.ui.shared.MarqueeText
 import bruhcollective.itaysonlab.jetispot.ui.shared.PlayPauseButton
@@ -80,7 +81,7 @@ fun NowPlayingControls(
     setQueueOpened: (Boolean) -> Unit,
     lyricsOpened: Boolean,
     setLyricsOpened: (Boolean) -> Unit,
-    bottomSheetState: BottomSheetState,
+    sheetState: NowPlayingSheetState,
     viewModel: NowPlayingViewModel,
     isVisible: Boolean,
     modifier: Modifier
@@ -88,7 +89,7 @@ fun NowPlayingControls(
     Column(modifier, verticalArrangement = Arrangement.Bottom) {
         ControlsArtwork(viewModel)
         Spacer(Modifier.height(16.dp))
-        ControlsHeader(scope, bottomSheetState, viewModel)
+        ControlsHeader(scope, sheetState, viewModel)
         Spacer(Modifier.height(16.dp))
         ControlsMainButtons(viewModel, queueOpened, setQueueOpened)
         Spacer(Modifier.height(12.dp))
@@ -109,13 +110,16 @@ private fun ControlsArtwork(
     }
     val artworkBitmap = viewModel.currentTrack.value.artworkCompose
 
-    ElevatedCard(modifier = Modifier
-        .padding(horizontal = 14.dp)
-        .clip(RoundedCornerShape(12.dp))) {
+    Box(
+        modifier = Modifier
+            .padding(horizontal = 14.dp)
+            .clip(RoundedCornerShape(12.dp))
+    ) {
         if (!imageUrl.isNullOrEmpty()) {
             PreviewableAsyncImage(
                 imageUrl = imageUrl,
                 placeholderType = "track",
+                size = 128.dp,
                 modifier = Modifier.size(128.dp)
             )
         } else {
@@ -131,7 +135,7 @@ private fun ControlsArtwork(
 @Composable
 private fun ControlsHeader(
     scope: CoroutineScope,
-    bottomSheetState: BottomSheetState,
+    sheetState: NowPlayingSheetState,
     viewModel: NowPlayingViewModel,
 ) {
     MarqueeText(
@@ -141,7 +145,7 @@ private fun ControlsHeader(
             .navClickable(
                 enableRipple = false
             ) { navController ->
-                viewModel.navigateToSource(scope, bottomSheetState, navController)
+                viewModel.navigateToSource(scope, sheetState, navController)
             },
         fontSize = 24.sp,
         fontWeight = FontWeight.Bold,
@@ -157,7 +161,7 @@ private fun ControlsHeader(
             .navClickable(
                 enableRipple = false
             ) { navController ->
-                viewModel.navigateToArtist(scope, bottomSheetState, navController)
+                viewModel.navigateToArtist(scope, sheetState, navController)
             },
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -298,11 +302,6 @@ private fun ControlsMainButtons(
     queueOpened: Boolean,
     setQueueOpened: (Boolean) -> Unit,
 ) {
-    val trackId = viewModel.currentTrack.value.id
-    LaunchedEffect(trackId) {
-        viewModel.observeLikedState(trackId)
-    }
-
     val isLiked = viewModel.isCurrentTrackLiked.value
     val isShuffling = viewModel.shuffleEnabled.value
     val repeatMode = viewModel.repeatMode.value
@@ -409,15 +408,21 @@ private fun ControlsMainButtons(
 
         Spacer(modifier = Modifier.width(6.dp))
 
+        val queueCoordsHolder = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
         IconButton(
-            onClick = { setQueueOpened(!queueOpened) },
+            onClick = {
+                queueCoordsHolder[0]?.takeIf { it.isAttached }?.let { coords ->
+                    viewModel.queueButtonParams = coords.positionInRoot()
+                }
+                setQueueOpened(!queueOpened)
+            },
             modifier = Modifier
                 .clip(CircleShape)
                 .size(38.dp)
                 .onGloballyPositioned { coords ->
-                    viewModel.queueButtonParams = coords.positionInRoot()
+                    queueCoordsHolder[0] = coords
                 },
-            colors = IconButtonDefaults.iconButtonColors(containerColor = Color.Transparent, contentColor = oppositeColorOfSystem(1f))
+            colors = IconButtonDefaults.iconButtonColors(containerColor = oppositeColorOfSystem(0.2f), contentColor = oppositeColorOfSystem(1f))
         ) {
             Icon(imageVector = Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null)
         }

@@ -13,7 +13,29 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import bruhcollective.itaysonlab.jetispot.ui.dac.DacFacetUi
 import com.spotify.home.dac.component.experimental.v1.proto.FilterComponent
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FilterBarBinder(
+  facets: List<DacFacetUi>,
+  selectedFacet: String,
+  selectFacet: (String) -> Unit,
+) {
+  LazyRow(Modifier.padding(start = 16.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    items(facets, key = { it.value }, contentType = { "facet_chip" }) { item ->
+      val selected = selectedFacet == item.value
+      FilterChip(selected = selected, onClick = {
+        selectFacet(if (selected) "default" else item.value)
+      }, label = {
+        Text(item.title)
+      }, leadingIcon = {
+        if (selected) Icon(Icons.Rounded.Check, null)
+      })
+    }
+  }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

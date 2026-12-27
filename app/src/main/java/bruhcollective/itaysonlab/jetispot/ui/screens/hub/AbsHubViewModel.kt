@@ -8,6 +8,8 @@ import bruhcollective.itaysonlab.jetispot.core.api.SpPartnersApi
 import bruhcollective.itaysonlab.jetispot.core.objs.hub.HubResponse
 import bruhcollective.itaysonlab.jetispot.core.objs.player.PlayFromContextData
 import bruhcollective.itaysonlab.jetispot.ui.hub.HubScreenDelegate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 abstract class AbsHubViewModel: ViewModel(), HubScreenDelegate {
   private val _state = mutableStateOf<HubState>(HubState.Loading)
@@ -20,7 +22,7 @@ abstract class AbsHubViewModel: ViewModel(), HubScreenDelegate {
 
   suspend fun load(loader: suspend () -> HubResponse) {
     _state.value = try {
-      HubState.Loaded(loader())
+      HubState.Loaded(withContext(Dispatchers.Default) { loader() })
     } catch (e: Exception) {
       e.printStackTrace()
       HubState.Error(e)

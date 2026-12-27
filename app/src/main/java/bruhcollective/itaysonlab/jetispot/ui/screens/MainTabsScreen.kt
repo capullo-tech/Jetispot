@@ -13,12 +13,9 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import bruhcollective.itaysonlab.jetispot.core.api.SpInternalApi
 import bruhcollective.itaysonlab.jetispot.ui.screens.dac.DacRendererScreen
 import bruhcollective.itaysonlab.jetispot.ui.screens.search.SearchScreen
@@ -51,33 +48,24 @@ fun MainTabsScreen(
         content = {
             visitedTabs.forEach { tab ->
                 key(tab) {
-                    TabSlot(
-                        tab = tab,
-                        selectedTabState = selectedTabState,
+                    Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .layoutId(tab)
-                    )
+                    ) {
+                        TabContent(tab)
+                    }
                 }
             }
         },
         modifier = Modifier.fillMaxSize()
     ) { measurables, constraints ->
-        val measuredTabs = measurables.map { measurable ->
-            measurable.layoutId to measurable.measure(constraints)
-        }
+        val activeTab = selectedTabState.value
+        val activePlaceable = measurables
+            .firstOrNull { it.layoutId == activeTab }
+            ?.measure(constraints)
         layout(constraints.maxWidth, constraints.maxHeight) {
-            val activeTab = selectedTabState.value
-            measuredTabs.forEach { (tabId, placeable) ->
-                val isActive = tabId == activeTab
-                placeable.placeWithLayer(
-                    x = 0,
-                    y = 0,
-                    zIndex = if (isActive) 1f else 0f
-                ) {
-                    alpha = if (isActive) 1f else 0f
-                }
-            }
+            activePlaceable?.placeRelative(0, 0)
         }
     }
 }
@@ -92,33 +80,6 @@ private fun TabsBackHandler(
     }
     BackHandler(enabled = isNotHome) {
         onSelectTab(Screen.Feed)
-    }
-}
-
-@Composable
-private fun TabSlot(
-    tab: Screen,
-    selectedTabState: State<Screen>,
-    modifier: Modifier = Modifier,
-) {
-    val isActive by remember(tab, selectedTabState) {
-        derivedStateOf { selectedTabState.value == tab }
-    }
-    Box(
-        modifier = modifier
-            .then(if (!isActive) Modifier.clearAndSetSemantics {} else Modifier)
-            .pointerInput(tab) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        if (selectedTabState.value != tab) {
-                            event.changes.forEach { it.consume() }
-                        }
-                    }
-                }
-            }
-    ) {
-        TabContent(tab)
     }
 }
 

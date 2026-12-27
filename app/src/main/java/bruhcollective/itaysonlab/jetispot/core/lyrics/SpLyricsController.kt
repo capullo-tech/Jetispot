@@ -136,10 +136,28 @@ class SpLyricsController @Inject constructor(
             return
         }
 
-        val lyricIndex = lines.indexOfLast { it.startTimeMs <= pos }
-        currentSongLineIndex = lyricIndex
-        val words = if (lyricIndex == -1) "" else lines[lyricIndex].words
-        currentSongLine = words.ifBlank { "\uD83C\uDFB5" }
+        val lyricIndex = findActiveLyricIndex(lines, pos)
+        if (lyricIndex != currentSongLineIndex) {
+            currentSongLineIndex = lyricIndex
+            val words = if (lyricIndex == -1) "" else lines[lyricIndex].words
+            currentSongLine = words.ifBlank { "\uD83C\uDFB5" }
+        }
+    }
+
+    private fun findActiveLyricIndex(lines: List<LyricsLine>, pos: Long): Int {
+        var low = 0
+        var high = lines.lastIndex
+        var result = -1
+        while (low <= high) {
+            val mid = (low + high) ushr 1
+            if (lines[mid].startTimeMs <= pos) {
+                result = mid
+                low = mid + 1
+            } else {
+                high = mid - 1
+            }
+        }
+        return result
     }
 
     enum class LyricsState {

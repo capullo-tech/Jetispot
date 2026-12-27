@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -48,21 +49,27 @@ fun AlbumHeader(
         }
     }
 
+    val coverSize = (LocalConfiguration.current.screenWidthDp * 0.7).dp
     Column(
         modifier = Modifier
           .fillMaxHeight()
-          .background(
-            brush = Brush.verticalGradient(
-              colors = listOf(dominantColorAsBg.value, Color.Transparent)
+          .drawBehind {
+            drawRect(
+              brush = Brush.verticalGradient(
+                colors = listOf(dominantColorAsBg.value, Color.Transparent)
+              )
             )
-          )
+          }
           .padding(top = 16.dp)
           .statusBarsPadding()
     ) {
 
         PreviewableAsyncImage(
-            item.images?.main?.uri, item.images?.main?.placeholder, modifier = Modifier
-            .size((LocalConfiguration.current.screenWidthDp * 0.7).dp)
+            imageUrl = item.images?.main?.uri,
+            placeholderType = item.images?.main?.placeholder,
+            size = coverSize,
+            modifier = Modifier
+            .size(coverSize)
             .align(Alignment.CenterHorizontally)
             .padding(bottom = 8.dp)
         )

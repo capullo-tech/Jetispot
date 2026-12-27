@@ -26,6 +26,7 @@ import bruhcollective.itaysonlab.jetispot.ui.shared.PreviewableAsyncImage
 
 private val fallbackColors = listOf("#148a08", "#e1118c", "#27856a", "#283ea3", "#0d73ec", "#e8115b")
 private val findCardShape = RoundedCornerShape(12.dp)
+private val findThumbShape = RoundedCornerShape(8.dp)
 
 @Composable
 fun FindCard(
@@ -51,7 +52,6 @@ fun FindCard(
             imageUrl = item.images?.main?.uri,
             placeholderType = item.images?.background?.placeholder,
             size = 84.dp,
-            cornerRadius = 8.dp,
             modifier = Modifier
                 .size(84.dp)
                 .align(Alignment.BottomEnd)
@@ -60,6 +60,7 @@ fun FindCard(
                     translationY = offsetY
                     rotationZ = 20f
                 }
+                .clip(findThumbShape)
         )
         Text(
             text = item.text!!.title!!,

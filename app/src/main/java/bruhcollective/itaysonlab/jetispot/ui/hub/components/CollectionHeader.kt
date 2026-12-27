@@ -157,10 +157,18 @@ fun CollectionHeader(
       Spacer(Modifier.weight(1f))
 
       val playerManager = LocalPlayerServiceManager.current
-      val isCollectionActive = playerManager?.currentContextUri?.value?.contains(":collection") == true &&
-        playerManager.playbackState.value != SpPlayerServiceManager.PlaybackState.Idle
-      val isCollectionPlaying = isCollectionActive &&
-        playerManager?.playbackState?.value == SpPlayerServiceManager.PlaybackState.Playing
+      val isCollectionActive by remember(playerManager) {
+        derivedStateOf {
+          playerManager?.currentContextUri?.value?.contains(":collection") == true &&
+            playerManager.playbackState.value != SpPlayerServiceManager.PlaybackState.Idle
+        }
+      }
+      val isCollectionPlaying by remember(playerManager) {
+        derivedStateOf {
+          isCollectionActive &&
+            playerManager?.playbackState?.value == SpPlayerServiceManager.PlaybackState.Playing
+        }
+      }
 
       Box(Modifier.size(48.dp)) {
         Box(
@@ -210,7 +218,7 @@ fun CollectionHeader(
     val currentTag = item.custom["cfr_cur"] as String
 
     LazyRow(modifier = Modifier.padding(top = 4.dp), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      items(tags) { item ->
+      items(tags, key = { it.query }, contentType = { "tag_chip" }) { item ->
         val selected = currentTag == item.query
         FilterChip(selected = selected, onClick = {
           delegate.sendCustomCommand(scope, if (selected) CollectionViewModel.Command.ClearTag else CollectionViewModel.Command.SetTag(item.query))

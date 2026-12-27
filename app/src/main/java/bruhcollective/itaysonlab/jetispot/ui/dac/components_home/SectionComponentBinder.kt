@@ -1,5 +1,6 @@
 package bruhcollective.itaysonlab.jetispot.ui.dac.components_home
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,10 +18,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
+import bruhcollective.itaysonlab.jetispot.ui.dac.DacCarouselCardUi
 import bruhcollective.itaysonlab.jetispot.ui.dac.LocalDacDelegate
 import bruhcollective.itaysonlab.jetispot.ui.ext.dynamicUnpack
+import bruhcollective.itaysonlab.jetispot.ui.navigation.LocalNavigationController
 import bruhcollective.itaysonlab.jetispot.ui.shared.MediumText
 import bruhcollective.itaysonlab.jetispot.ui.shared.PreviewableAsyncImage
 import bruhcollective.itaysonlab.jetispot.ui.shared.Subtext
@@ -32,6 +35,31 @@ import com.spotify.home.dac.component.v1.proto.SectionComponent
 import com.spotify.home.dac.component.v1.proto.ShowCardMediumComponent
 
 private val podcastCardShape = RoundedCornerShape(12.dp)
+
+@Composable
+fun CarouselSectionBinder(
+  cards: List<DacCarouselCardUi>
+) {
+  LazyRow(
+    contentPadding = PaddingValues(horizontal = 16.dp),
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+    modifier = Modifier.fillMaxWidth()
+  ) {
+    items(
+      items = cards,
+      key = { it.key },
+      contentType = { it.imagePlaceholder }
+    ) { card ->
+      MediumCard(
+        title = card.title,
+        subtitle = card.subtitle,
+        navigateUri = card.navigateUri,
+        imageUri = card.imageUri,
+        imagePlaceholder = card.imagePlaceholder
+      )
+    }
+  }
+}
 
 @Composable
 fun SectionComponentBinder(
@@ -114,6 +142,7 @@ fun MediumCard(
   imageUri: String,
   imagePlaceholder: String
 ) {
+  val navController = LocalNavigationController.current
   val size = 160.dp
   val imageModifier = when (imagePlaceholder) {
     "artist" -> Modifier.size(size).clip(CircleShape)
@@ -125,9 +154,7 @@ fun MediumCard(
   Column(
     Modifier
       .width(size)
-      .navClickable { navController ->
-        navController.navigate(navigateUri)
-      }) {
+      .clickable { navController.navigate(navigateUri) }) {
     var drawnTitle = false
 
     PreviewableAsyncImage(

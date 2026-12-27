@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -20,10 +23,16 @@ fun AlbumTrackRow(
     item: HubItem
 ) {
     val playerManager = LocalPlayerServiceManager.current
-    val trackUri = (item.events?.click as? HubEvent.PlayFromContext)?.data?.let {
-        it.player.options?.skip_to?.track_uri ?: it.uri
+    val trackUri = remember(item) {
+        (item.events?.click as? HubEvent.PlayFromContext)?.data?.let {
+            it.player.options?.skip_to?.track_uri ?: it.uri
+        }
     }
-    val isPlayingTrack = !trackUri.isNullOrEmpty() && playerManager?.currentTrack?.value?.id == trackUri
+    val isPlayingTrack by remember(trackUri, playerManager) {
+        derivedStateOf {
+            !trackUri.isNullOrEmpty() && playerManager?.currentTrack?.value?.id == trackUri
+        }
+    }
 
     Column(
       Modifier

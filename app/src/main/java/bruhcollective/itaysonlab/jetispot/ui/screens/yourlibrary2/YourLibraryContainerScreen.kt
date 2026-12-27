@@ -44,7 +44,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -52,6 +51,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -86,6 +86,7 @@ import bruhcollective.itaysonlab.jetispot.ui.shared.PreviewableAsyncImage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -96,6 +97,23 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
+
+@Immutable
+data class LibraryUiItem(
+  val key: String,
+  val contentType: String,
+  val uri: String,
+  val title: String,
+  val subtitle: String?,
+  val searchableSubtitle: String,
+  val imageUrl: String?,
+  val imagePlaceholder: String,
+  val isCircle: Boolean,
+  val isPinned: Boolean,
+  val predefType: PredefCeType?,
+  val predefDyn: String,
+  val ownerUsername: String?,
+)
 
 @OptIn(
   ExperimentalMaterial3Api::class,
@@ -115,6 +133,13 @@ fun YourLibraryContainerScreen(
 
   LaunchedEffect(Unit) {
     viewModel.ensureLoaded()
+  }
+
+  LaunchedEffect(viewModel.appliedSearchQuery, viewModel.selectedTabId) {
+    if (viewModel.loaded) {
+      withFrameNanos {}
+      state.scrollToItem(0)
+    }
   }
 
   Scaffold(topBar = {
@@ -163,7 +188,10 @@ fun YourLibraryContainerScreen(
                   interactionSource = remember { MutableInteractionSource() },
                   trailingIcon = {
                     if (query.isNotEmpty()) {
-                      IconButton(onClick = { query = "" }) {
+                      IconButton(onClick = {
+                        query = ""
+                        viewModel.filter("")
+                      }) {
                         Icon(imageVector = Icons.Rounded.Close, contentDescription = null)
                       }
                     }
@@ -198,7 +226,13 @@ fun YourLibraryContainerScreen(
             label = "Your library nav icon slide"
           ) {
             if (it) {
-              IconButton(onClick = { search = false }) {
+              IconButton(onClick = {
+                search = false
+                if (query.isNotEmpty()) {
+                  query = ""
+                  viewModel.filter("")
+                }
+              }) {
                 Icon(Icons.Rounded.ArrowBack, null)
               }
             } else {
@@ -209,6 +243,7 @@ fun YourLibraryContainerScreen(
                 PreviewableAsyncImage(
                   imageUrl = viewModel.profilePicture,
                   placeholderType = "user",
+                  size = 36.dp,
                   modifier = Modifier
                     .size(36.dp)
                     .clip(CircleShape)
@@ -247,42 +282,42 @@ fun YourLibraryContainerScreen(
         viewModel.selectedTabId = it
         scope.launch {
           viewModel.load()
-          if (viewModel.selectedTabId == "") {
-            delay(25L)
-            state.animateScrollToItem(0)
-          }
+          state.scrollToItem(0)
         }
       }
     }
   }, contentWindowInsets = WindowInsets(bottom = 0.dp)) { padding ->
     if (viewModel.loaded) {
-      CompositionLocalProvider(LocalYlDelegate provides viewModel) {
-        LazyColumn(
-          state = state,
-          modifier = Modifier
-            .padding(padding)
-            .fillMaxSize()
-        ) {
-          if (viewModel.filteredContent.isNotEmpty()) {
-            items(
-              viewModel.filteredContent,
-              key = { it.javaClass.simpleName + "_" + it.ceId() },
-              contentType = { it.javaClass.simpleName }) { item ->
-              YlRenderer(item, modifier = Modifier
-                .clickable { navController.navigate(item.ceUri()) }
+      val items = viewModel.filteredContent
+      LazyColumn(
+        state = state,
+        modifier = Modifier
+          .padding(padding)
+          .fillMaxSize()
+      ) {
+        if (items.isNotEmpty()) {
+          items(
+            items = items,
+            key = { it.key },
+            contentType = { it.contentType }
+          ) { item ->
+            YlUiRenderer(
+              item = item,
+              modifier = Modifier
+                .clickable { navController.navigate(item.uri) }
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp))
-            }
-          } else {
-            item("NoSearchResult") {
-              Box(
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .padding(top = 16.dp),
-                contentAlignment = Alignment.Center
-              ) {
-                Text(stringResource(R.string.search_no_results))
-              }
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+            )
+          }
+        } else {
+          item(key = "NoSearchResult", contentType = "empty") {
+            Box(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 16.dp),
+              contentAlignment = Alignment.Center
+            ) {
+              Text(stringResource(R.string.search_no_results))
             }
           }
         }
@@ -307,14 +342,15 @@ fun AnimatedChipRow(
   selectedId: String,
   onClick: (String) -> Unit,
 ) {
+  val visibleChips = remember(chips, selectedId) {
+    if (selectedId.isNotEmpty()) chips.filter { it.id == selectedId } else chips
+  }
   LazyRow(
     contentPadding = PaddingValues(horizontal = 16.dp),
     horizontalArrangement = Arrangement.spacedBy(8.dp),
     modifier = Modifier.fillMaxWidth()
   ) {
-    items(chips.let {
-      if (selectedId != "") it.filter { i -> i.id == selectedId } else it
-    }, key = { it.id }) { item ->
+    items(visibleChips, key = { it.id }, contentType = { "chip" }) { item ->
       val selected = selectedId == item.id
       FilterChip(selected = selected, onClick = {
         onClick(if (selected) "" else item.id)
@@ -334,40 +370,40 @@ class YourLibraryContainerViewModel @Inject constructor(
   private val spMetadataRequester: SpMetadataRequester,
   private val spSessionManager: SpSessionManager
 ) : ViewModel(), YlDelegate {
-  private var content by mutableStateOf<List<CollectionEntry>>(emptyList())
+  private var content: List<LibraryUiItem> = emptyList()
   private val debouncedSearch = MutableStateFlow("")
   private val displayNameCache = ConcurrentHashMap<String, String>()
   private val pinnedPictureCache = ConcurrentHashMap<String, String>()
   private var profilePictureRequested = false
+  private var metadataJob: Job? = null
   var loaded by mutableStateOf(false)
   var selectedTabId: String by mutableStateOf("")
-  var filteredContent by mutableStateOf<List<CollectionEntry>>(emptyList())
+  var appliedSearchQuery: String by mutableStateOf("")
+  var filteredContent by mutableStateOf<List<LibraryUiItem>>(emptyList())
   var profilePicture by mutableStateOf("")
 
   init {
     viewModelScope.launch {
       debouncedSearch
-        .debounce(200L)
+        .debounce { query -> if (query.isEmpty()) 0L else 150L }
         .collectLatest { search ->
-          if (content.isNotEmpty()) {
-            filteredContent = applySearchFilter(content, search)
+          val current = content
+          if (current.isNotEmpty()) {
+            val filtered = withContext(Dispatchers.Default) {
+              applySearchFilter(current, search)
+            }
+            filteredContent = filtered
+            appliedSearchQuery = search
           }
         }
     }
   }
 
-  private fun applySearchFilter(items: List<CollectionEntry>, search: String): List<CollectionEntry> {
+  private fun applySearchFilter(items: List<LibraryUiItem>, search: String): List<LibraryUiItem> {
     if (search.isEmpty()) return items
-    return items.filter { ce ->
-      when (ce) {
-        is CollectionRootlistItem -> ce.name.contains(search, ignoreCase = true)
-        is CollectionArtist -> ce.name.contains(search, ignoreCase = true)
-        is CollectionPinnedItem -> ce.name.contains(search, ignoreCase = true)
-        is CollectionEpisode -> ce.name.contains(search, ignoreCase = true) || ce.showName.contains(search, ignoreCase = true)
-        is CollectionAlbum -> ce.name.contains(search, ignoreCase = true) || ce.rawArtistsData.contains(search, ignoreCase = true)
-        is CollectionShow -> ce.name.contains(search, ignoreCase = true) || ce.publisher.contains(search, ignoreCase = true)
-        else -> ce.ceId().contains(search, ignoreCase = true)
-      }
+    return items.filter { item ->
+      item.title.contains(search, ignoreCase = true) ||
+        item.searchableSubtitle.contains(search, ignoreCase = true)
     }
   }
 
@@ -410,7 +446,7 @@ class YourLibraryContainerViewModel @Inject constructor(
       else -> FetchType.All
     }
 
-    val loadedContent = withContext(Dispatchers.IO) {
+    val loadedItems = withContext(Dispatchers.IO) {
       coroutineScope {
         val pinsDeferred = async { dao.getPins() }
         val mainItems: List<CollectionEntry> = when (type) {
@@ -443,8 +479,13 @@ class YourLibraryContainerViewModel @Inject constructor(
         combined.addAll(mainItems)
 
         var cachedTrackCount: String? = null
-        combined.forEach { entry ->
+        val seenUris = HashSet<String>(combined.size)
+        val uiItems = ArrayList<LibraryUiItem>(combined.size)
+
+        for (entry in combined) {
           val uri = entry.ceUri()
+          if (!seenUris.add(uri)) continue
+
           when {
             uri == "spotify:collection" -> {
               if (cachedTrackCount == null) cachedTrackCount = dao.trackCount().toString()
@@ -460,58 +501,209 @@ class YourLibraryContainerViewModel @Inject constructor(
               entry.ceModifyPredef(PredefCeType.ROOTLIST, "")
             }
           }
-        }
 
-        combined.distinctBy { it.ceUri() }
+          toUiItem(entry)?.let { uiItems.add(it) }
+        }
+        uiItems
       }
     }
 
-    content = loadedContent
-    filteredContent = applySearchFilter(loadedContent, debouncedSearch.value)
+    content = loadedItems
+    filteredContent = withContext(Dispatchers.Default) {
+      applySearchFilter(loadedItems, debouncedSearch.value)
+    }
     loaded = true
 
-    prefetchMetadata(loadedContent)
+    prefetchOwnerNames(loadedItems)
   }
 
-  private fun prefetchMetadata(items: List<CollectionEntry>) {
-    val uncachedOwners = linkedSetOf<String>()
-    val uncachedPinnedUris = mutableListOf<String>()
+  private suspend fun toUiItem(entry: CollectionEntry): LibraryUiItem? {
+    val key = "${entry.javaClass.simpleName}_${entry.ceId()}"
+    return when (entry) {
+      is CollectionPinnedItem -> {
+        if (entry.predefType == PredefCeType.COLLECTION && entry.predefDyn.toIntOrNull() == 0) {
+          return null
+        }
+        val uri = entry.ceUri()
+        val picUrl = if (entry.picture.isNotEmpty()) {
+          "https://i.scdn.co/image/${entry.picture}"
+        } else if (entry.predefType == null || entry.predefType == PredefCeType.ROOTLIST) {
+          pinnedPictureCache[uri] ?: dao.getRootlistImage(uri)?.also { pinnedPictureCache[uri] = it }
+        } else {
+          null
+        }
+        val owner = if (entry.predefType == PredefCeType.ROOTLIST && entry.subtitle.isNotEmpty()) {
+          entry.subtitle
+        } else null
+        val resolvedSubtitle = if (owner != null) {
+          displayNameCache[owner] ?: owner
+        } else {
+          entry.subtitle
+        }
+        LibraryUiItem(
+          key = key,
+          contentType = "pinned",
+          uri = uri,
+          title = entry.name,
+          subtitle = resolvedSubtitle,
+          searchableSubtitle = resolvedSubtitle,
+          imageUrl = picUrl,
+          imagePlaceholder = "playlist",
+          isCircle = false,
+          isPinned = true,
+          predefType = entry.predefType,
+          predefDyn = entry.predefDyn,
+          ownerUsername = owner,
+        )
+      }
 
-    items.forEach { entry ->
-      when (entry) {
-        is CollectionRootlistItem -> {
-          if (entry.ownerUsername.isNotEmpty() && !displayNameCache.containsKey(entry.ownerUsername)) {
-            uncachedOwners.add(entry.ownerUsername)
-          }
+      is CollectionRootlistItem -> {
+        if (entry.name.isEmpty()) return null
+        val owner = entry.ownerUsername
+        val resolvedOwner = if (owner.isNotEmpty()) displayNameCache[owner] ?: owner else ""
+        LibraryUiItem(
+          key = key,
+          contentType = "rootlist",
+          uri = entry.ceUri(),
+          title = entry.name,
+          subtitle = resolvedOwner,
+          searchableSubtitle = resolvedOwner,
+          imageUrl = entry.picture,
+          imagePlaceholder = "playlist",
+          isCircle = false,
+          isPinned = false,
+          predefType = null,
+          predefDyn = "",
+          ownerUsername = owner.ifEmpty { null },
+        )
+      }
+
+      is CollectionAlbum -> {
+        val artistsText = entry.rawArtistsData.split("|").joinToString { part ->
+          part.split("=").getOrElse(1) { part }
         }
-        is CollectionPinnedItem -> {
-          if (entry.predefType == PredefCeType.ROOTLIST && entry.subtitle.isNotEmpty() && !displayNameCache.containsKey(entry.subtitle)) {
-            uncachedOwners.add(entry.subtitle)
-          }
-          if (entry.picture.isEmpty() && !pinnedPictureCache.containsKey(entry.ceUri())) {
-            uncachedPinnedUris.add(entry.ceUri())
-          }
-        }
+        LibraryUiItem(
+          key = key,
+          contentType = "album",
+          uri = entry.ceUri(),
+          title = entry.name,
+          subtitle = artistsText,
+          searchableSubtitle = artistsText,
+          imageUrl = "https://i.scdn.co/image/${entry.picture}",
+          imagePlaceholder = "album",
+          isCircle = false,
+          isPinned = false,
+          predefType = null,
+          predefDyn = "",
+          ownerUsername = null,
+        )
+      }
+
+      is CollectionArtist -> LibraryUiItem(
+        key = key,
+        contentType = "artist",
+        uri = entry.ceUri(),
+        title = entry.name,
+        subtitle = null,
+        searchableSubtitle = "",
+        imageUrl = "https://i.scdn.co/image/${entry.picture}",
+        imagePlaceholder = "artist",
+        isCircle = true,
+        isPinned = false,
+        predefType = null,
+        predefDyn = "",
+        ownerUsername = null,
+      )
+
+      is CollectionShow -> LibraryUiItem(
+        key = key,
+        contentType = "show",
+        uri = entry.ceUri(),
+        title = entry.name,
+        subtitle = entry.publisher,
+        searchableSubtitle = entry.publisher,
+        imageUrl = "https://i.scdn.co/image/${entry.picture}",
+        imagePlaceholder = "podcast",
+        isCircle = false,
+        isPinned = false,
+        predefType = null,
+        predefDyn = "",
+        ownerUsername = null,
+      )
+
+      is CollectionEpisode -> LibraryUiItem(
+        key = key,
+        contentType = "episode",
+        uri = entry.ceUri(),
+        title = entry.name,
+        subtitle = entry.showName,
+        searchableSubtitle = entry.showName,
+        imageUrl = null,
+        imagePlaceholder = "podcast",
+        isCircle = false,
+        isPinned = false,
+        predefType = null,
+        predefDyn = "",
+        ownerUsername = null,
+      )
+
+      else -> LibraryUiItem(
+        key = key,
+        contentType = "other",
+        uri = entry.ceUri(),
+        title = entry.toString(),
+        subtitle = null,
+        searchableSubtitle = entry.ceId(),
+        imageUrl = null,
+        imagePlaceholder = "playlist",
+        isCircle = false,
+        isPinned = false,
+        predefType = null,
+        predefDyn = "",
+        ownerUsername = null,
+      )
+    }
+  }
+
+  private fun prefetchOwnerNames(items: List<LibraryUiItem>) {
+    val uncachedOwners = linkedSetOf<String>()
+    items.forEach { item ->
+      val owner = item.ownerUsername
+      if (!owner.isNullOrEmpty() && !displayNameCache.containsKey(owner)) {
+        uncachedOwners.add(owner)
       }
     }
+    if (uncachedOwners.isEmpty()) return
 
-    if (uncachedOwners.isEmpty() && uncachedPinnedUris.isEmpty()) return
-
-    viewModelScope.launch(Dispatchers.IO) {
-      if (uncachedPinnedUris.isNotEmpty()) {
-        uncachedPinnedUris.forEach { uri ->
-          dao.getRootlistImage(uri)?.let { pinnedPictureCache[uri] = it }
-        }
-      }
-      if (uncachedOwners.isNotEmpty()) {
-        val profiles = spMetadataRequester.request {
-          uncachedOwners.forEach { owner ->
-            user("spotify:user:$owner")
-          }
+    metadataJob?.cancel()
+    metadataJob = viewModelScope.launch(Dispatchers.IO) {
+      val profiles = runCatching {
+        spMetadataRequester.request {
+          uncachedOwners.forEach { owner -> user("spotify:user:$owner") }
         }.userProfiles
-        uncachedOwners.forEach { owner ->
-          val displayName = profiles["spotify:user:$owner"]?.name?.value ?: owner
-          displayNameCache[owner] = displayName
+      }.getOrNull() ?: return@launch
+
+      var anyChanged = false
+      uncachedOwners.forEach { owner ->
+        val displayName = profiles["spotify:user:$owner"]?.name?.value ?: owner
+        displayNameCache[owner] = displayName
+        if (displayName != owner) anyChanged = true
+      }
+
+      if (anyChanged) {
+        val updated = content.map { item ->
+          val owner = item.ownerUsername
+          val resolved = owner?.let { displayNameCache[it] }
+          if (resolved != null && resolved != item.subtitle) {
+            item.copy(subtitle = resolved, searchableSubtitle = resolved)
+          } else {
+            item
+          }
+        }
+        val filtered = applySearchFilter(updated, debouncedSearch.value)
+        withContext(Dispatchers.Main) {
+          content = updated
+          filteredContent = filtered
         }
       }
     }

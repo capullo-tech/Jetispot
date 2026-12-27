@@ -1,6 +1,7 @@
 package bruhcollective.itaysonlab.jetispot.ui.dac.components_home
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,9 +20,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import bruhcollective.itaysonlab.jetispot.ui.dac.DacShortcutUi
 import bruhcollective.itaysonlab.jetispot.ui.dac.LocalDacDelegate
 import bruhcollective.itaysonlab.jetispot.ui.ext.compositeSurfaceElevation
 import bruhcollective.itaysonlab.jetispot.ui.ext.dynamicUnpack
+import bruhcollective.itaysonlab.jetispot.ui.navigation.LocalNavigationController
 import bruhcollective.itaysonlab.jetispot.ui.shared.PreviewableAsyncImage
 import bruhcollective.itaysonlab.jetispot.ui.shared.navClickable
 import com.spotify.home.dac.component.v1.proto.AlbumCardShortcutComponent
@@ -32,6 +35,45 @@ import com.spotify.home.dac.component.v1.proto.ShortcutsSectionComponent
 import com.spotify.home.dac.component.v1.proto.ShowCardShortcutComponent
 
 private val shortcutCardShape = RoundedCornerShape(12.dp)
+
+@Composable
+fun ShortcutRowBinder(
+    left: DacShortcutUi,
+    right: DacShortcutUi?,
+) {
+    val containerColor = MaterialTheme.colorScheme.compositeSurfaceElevation(3.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 8.dp)
+    ) {
+        Box(
+            Modifier
+                .weight(1f)
+                .padding(end = if (right != null) 8.dp else 0.dp)
+        ) {
+            ShortcutComponentBinder(
+                navigateUri = left.navigateUri,
+                imageUrl = left.imageUri,
+                imagePlaceholder = left.imagePlaceholder,
+                title = left.title,
+                containerColor = containerColor,
+            )
+        }
+        if (right != null) {
+            Box(Modifier.weight(1f)) {
+                ShortcutComponentBinder(
+                    navigateUri = right.navigateUri,
+                    imageUrl = right.imageUri,
+                    imagePlaceholder = right.imagePlaceholder,
+                    title = right.title,
+                    containerColor = containerColor,
+                )
+            }
+        }
+    }
+}
 
 @Composable
 fun ShortcutsBinder(
@@ -106,15 +148,14 @@ private fun ShortcutComponentBinder(
     title: String,
     containerColor: Color,
 ) {
+    val navController = LocalNavigationController.current
     Row(
         Modifier
             .height(56.dp)
             .fillMaxWidth()
             .clip(shortcutCardShape)
             .background(containerColor)
-            .navClickable { navController ->
-                navController.navigate(navigateUri)
-            }
+            .clickable { navController.navigate(navigateUri) }
     ) {
         PreviewableAsyncImage(
             imageUrl = imageUrl,

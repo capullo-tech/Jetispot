@@ -43,6 +43,8 @@ class SpApp : Application(), ImageLoaderFactory {
     return ImageLoader.Builder(this)
       .crossfade(false)
       .respectCacheHeaders(false)
+      .allowHardware(true)
+      .allowRgb565(true)
       .memoryCache {
         MemoryCache.Builder(this)
           .maxSizePercent(0.25)

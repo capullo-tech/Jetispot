@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -24,10 +27,16 @@ fun ArtistTrackRow(
     item: HubItem
 ) {
     val playerManager = LocalPlayerServiceManager.current
-    val trackUri = (item.events?.click as? HubEvent.PlayFromContext)?.data?.let {
-        it.player.options?.skip_to?.track_uri ?: it.uri
+    val trackUri = remember(item) {
+        (item.events?.click as? HubEvent.PlayFromContext)?.data?.let {
+            it.player.options?.skip_to?.track_uri ?: it.uri
+        }
     }
-    val isPlayingTrack = !trackUri.isNullOrEmpty() && playerManager?.currentTrack?.value?.id == trackUri
+    val isPlayingTrack by remember(trackUri, playerManager) {
+        derivedStateOf {
+            !trackUri.isNullOrEmpty() && playerManager?.currentTrack?.value?.id == trackUri
+        }
+    }
 
     Row(
       Modifier
@@ -45,6 +54,7 @@ fun ArtistTrackRow(
         PreviewableAsyncImage(
             imageUrl = item.images?.main?.uri,
             placeholderType = item.images?.main?.placeholder,
+            size = 48.dp,
             modifier = Modifier
               .align(Alignment.CenterVertically)
               .size(48.dp)

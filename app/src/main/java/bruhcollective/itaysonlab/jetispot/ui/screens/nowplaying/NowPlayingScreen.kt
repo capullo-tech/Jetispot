@@ -7,59 +7,95 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.BottomSheetState
-import androidx.compose.material.ExperimentalMaterialApi
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import bruhcollective.itaysonlab.jetispot.ui.ext.compositeSurfaceElevation
 import bruhcollective.itaysonlab.jetispot.ui.screens.nowplaying.fullscreen.NowPlayingFullscreenComposition
 import kotlinx.coroutines.launch
 
+private val uniformSheetShape = RoundedCornerShape(16.dp)
+
 @Composable
-@OptIn(ExperimentalMaterialApi::class)
 fun NowPlayingScreen(
-    bottomSheetState: BottomSheetState,
-    bsOffset: () -> Float,
+    sheetState: NowPlayingSheetState,
     queueOpened: Boolean,
     setQueueOpened: (Boolean) -> Unit,
     lyricsOpened: Boolean,
     setLyricsOpened: (Boolean) -> Unit,
-    viewModel: NowPlayingViewModel = hiltViewModel()
+    viewModel: NowPlayingViewModel = hiltViewModel(),
 ) {
     val scope = rememberCoroutineScope()
+    val isFullscreenActive = sheetState.isFullscreenActive
+    var hasComposedFullscreen by remember { mutableStateOf(false) }
 
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(Color.Transparent)
-    ) {
-        NowPlayingFullscreenComposition(
-            queueOpened = queueOpened,
-            setQueueOpened = setQueueOpened,
-            lyricsOpened = lyricsOpened,
-            setLyricsOpened = setLyricsOpened,
-            bottomSheetState = bottomSheetState,
-            viewModel = viewModel,
-            bsOffset = bsOffset()
-        )
+    LaunchedEffect(isFullscreenActive) {
+        if (isFullscreenActive && !hasComposedFullscreen) {
+            hasComposedFullscreen = true
+        }
+    }
 
-        NowPlayingMiniplayer(
-            viewModel,
-            Modifier
-                .clip(RoundedCornerShape(16.dp, 16.dp, 0.dp, 0.dp))
-                .alpha(1f - bsOffset())
-                .clickable { scope.launch { bottomSheetState.expand() } }
-                .fillMaxWidth()
-                .height(72.dp)
-                .align(Alignment.TopStart),
-            visible = bsOffset() <= 0.99f,
-            bsOffset = bsOffset()
-        )
+    Layout(
+        modifier = Modifier.fillMaxSize(),
+        content = {
+            if (hasComposedFullscreen) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .layoutId("fullscreen")
+                ) {
+                    NowPlayingFullscreenComposition(
+                        queueOpened = queueOpened,
+                        setQueueOpened = setQueueOpened,
+                        lyricsOpened = lyricsOpened,
+                        setLyricsOpened = setLyricsOpened,
+                        sheetState = sheetState,
+                        viewModel = viewModel,
+                    )
+                }
+            }
+
+            if (!sheetState.isExpanded) {
+                NowPlayingMiniplayer(
+                    viewModel = viewModel,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(72.dp)
+                        .layoutId("miniplayer")
+                        .graphicsLayer {
+                            alpha = (1f - sheetState.progress() * 2f).coerceIn(0f, 1f)
+                        }
+                        .clickable { scope.launch { sheetState.expand() } },
+                )
+            }
+        }
+    ) { measurables, constraints ->
+        val showFullscreen = sheetState.isFullscreenActive
+        val fullscreenPlaceable = if (showFullscreen) {
+            measurables.firstOrNull { it.layoutId == "fullscreen" }?.measure(constraints)
+        } else {
+            null
+        }
+        val miniConstraints = constraints.copy(minHeight = 0)
+        val miniPlaceable = measurables
+            .firstOrNull { it.layoutId == "miniplayer" }
+            ?.measure(miniConstraints)
+
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            fullscreenPlaceable?.placeRelative(0, 0)
+            miniPlaceable?.placeRelative(0, 0)
+        }
     }
 }
