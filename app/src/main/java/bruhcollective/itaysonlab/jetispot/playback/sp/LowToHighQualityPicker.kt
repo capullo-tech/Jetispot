@@ -18,13 +18,23 @@ class LowToHighQualityPicker(
       add(SuperAudioFormat.MP3)
       if (NativeDecoders.isAvailable()) {
         add(SuperAudioFormat.FLAC)
+        add(SuperAudioFormat.AAC)
+        add(SuperAudioFormat.EXTENDED_AAC)
       }
+    }
+
+    private fun formatPriority(format: SuperAudioFormat): Int = when (format) {
+      SuperAudioFormat.FLAC -> 0
+      SuperAudioFormat.VORBIS -> 1
+      SuperAudioFormat.MP3 -> 2
+      SuperAudioFormat.AAC -> 3
+      SuperAudioFormat.EXTENDED_AAC -> 4
     }
   }
 
-  private fun List<Metadata.AudioFile>.filterSupported() = filter { it.hasFileId() && it.hasFormat() }.filter {
-    SUPPORTED_FORMATS.contains(SuperAudioFormat.get(it.format))
-  }
+  private fun List<Metadata.AudioFile>.filterSupported() = filter { it.hasFileId() && it.hasFormat() }
+    .filter { SUPPORTED_FORMATS.contains(SuperAudioFormat.get(it.format)) }
+    .sortedBy { formatPriority(SuperAudioFormat.get(it.format)) }
 
   override fun getFile(files: MutableList<Metadata.AudioFile>): Metadata.AudioFile? {
     val preferred = preferredQualityProvider()
