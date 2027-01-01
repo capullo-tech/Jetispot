@@ -462,7 +462,7 @@ class DacViewModel @Inject constructor(
 
   sealed class State {
     @Immutable
-    class Loaded(val toolbar: DacToolbarUi?, val items: List<DacUiItem>) : State()
+    data class Loaded(val toolbar: DacToolbarUi?, val items: List<DacUiItem>) : State()
     class Error(val error: Exception) : State()
     object Loading : State()
   }

@@ -9,12 +9,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -39,18 +36,21 @@ fun NowPlayingScreen(
 ) {
     val scope = rememberCoroutineScope()
     val isFullscreenActive = sheetState.isFullscreenActive
-    var hasComposedFullscreen by remember { mutableStateOf(false) }
 
     LaunchedEffect(isFullscreenActive) {
-        if (isFullscreenActive && !hasComposedFullscreen) {
-            hasComposedFullscreen = true
+        viewModel.setFullscreenVisible(isFullscreenActive)
+    }
+
+    DisposableEffect(viewModel) {
+        onDispose {
+            viewModel.setFullscreenVisible(false)
         }
     }
 
     Layout(
         modifier = Modifier.fillMaxSize(),
         content = {
-            if (hasComposedFullscreen) {
+            if (isFullscreenActive) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -74,9 +74,15 @@ fun NowPlayingScreen(
                         .fillMaxWidth()
                         .height(72.dp)
                         .layoutId("miniplayer")
-                        .graphicsLayer {
-                            alpha = (1f - sheetState.progress() * 2f).coerceIn(0f, 1f)
-                        }
+                        .then(
+                            if (isFullscreenActive) {
+                                Modifier.graphicsLayer {
+                                    alpha = (1f - sheetState.progress() * 2f).coerceIn(0f, 1f)
+                                }
+                            } else {
+                                Modifier
+                            }
+                        )
                         .clickable { scope.launch { sheetState.expand() } },
                 )
             }

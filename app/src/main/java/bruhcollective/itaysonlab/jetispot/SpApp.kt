@@ -3,6 +3,7 @@ package bruhcollective.itaysonlab.jetispot
 import android.app.Application
 import android.os.Build
 import bruhcollective.itaysonlab.jetispot.core.SpAuthManager
+import coil.Coil
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
@@ -34,6 +35,10 @@ class SpApp : Application(), ImageLoaderFactory {
   override fun onCreate() {
     super.onCreate()
     MMKV.initialize(this, "${filesDir.absolutePath}/spa_meta")
+    appScope.launch {
+      // Pre-initialize Coil's ImageLoader (DiskCache + OkHttpClient) off Main Thread before frame 1.
+      runCatching { Coil.imageLoader(this@SpApp) }
+    }
     appScope.launch {
       authManager.get().prefetchStoredAuth()
     }

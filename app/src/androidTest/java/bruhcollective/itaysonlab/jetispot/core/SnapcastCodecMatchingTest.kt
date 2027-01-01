@@ -180,6 +180,16 @@ class SnapcastCodecMatchingTest {
             SnapcastCodecProfile(SnapcastCodecProfile.FLAC_CODEC, 20, "44100:16:2"),
             SnapcastCodecProfile.forQuality(AudioQuality.HIGH, 44_100, listOf("pcm", "flac")),
         )
+
+        // Loopback IP detection for automatic AndroidSinkOutput local bypass
+        assertTrue(SnapcastManager.isLoopbackIp("127.0.0.1"))
+        assertTrue(SnapcastManager.isLoopbackIp("::1"))
+        assertTrue(SnapcastManager.isLoopbackIp("::ffff:127.0.0.1"))
+        assertTrue(SnapcastManager.isLoopbackIp("localhost"))
+        assertTrue(SnapcastManager.isLoopbackIp(""))
+        assertEquals(false, SnapcastManager.isLoopbackIp("192.168.1.42"))
+        assertEquals(false, SnapcastManager.isLoopbackIp("10.0.0.15"))
+        assertEquals(false, SnapcastManager.isLoopbackIp("::ffff:192.168.1.42"))
     }
 
     @Test

@@ -6,6 +6,8 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.FloatRange
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.ContextCompat
@@ -32,6 +34,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.spotify.metadata.Metadata
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.adapter
+import dagger.Lazy
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
@@ -46,12 +49,16 @@ import kotlin.coroutines.resume
 @Singleton
 class SpPlayerServiceManager @Inject constructor(
   @ApplicationContext private val context: Context,
-  private val moshi: Moshi,
+  private val moshiLazy: Lazy<Moshi>,
   val sessionManager: SpSessionManager,
-  val metadataRequester: SpMetadataRequester,
-  private val lastPlaybackStore: LastPlaybackStore,
-  private val coldBootPlaybackResolver: ColdBootPlaybackResolver,
+  private val metadataRequesterLazy: Lazy<SpMetadataRequester>,
+  private val lastPlaybackStoreLazy: Lazy<LastPlaybackStore>,
+  private val coldBootPlaybackResolverLazy: Lazy<ColdBootPlaybackResolver>,
 ) {
+  val metadataRequester: SpMetadataRequester get() = metadataRequesterLazy.get()
+  private val moshi: Moshi get() = moshiLazy.get()
+  private val lastPlaybackStore: LastPlaybackStore get() = lastPlaybackStoreLazy.get()
+  private val coldBootPlaybackResolver: ColdBootPlaybackResolver get() = coldBootPlaybackResolverLazy.get()
   private val impl = SpPlayerServiceImpl(context, this)
   private var extraListeners = mutableListOf<ServiceExtraListener>()
   private val scope = MainScope()
@@ -67,6 +74,8 @@ class SpPlayerServiceManager @Inject constructor(
   val currentTrack = mutableStateOf(MediaItemWrapper())
   val playbackState = mutableStateOf(PlaybackState.Idle)
   val playbackProgress = mutableStateOf(PlaybackProgress(Pair(0F, 0L)))
+  val playbackProgressRange = mutableFloatStateOf(0F)
+  val playbackProgressMs = mutableLongStateOf(0L)
   val currentContext = mutableStateOf("")
   val currentContextUri = mutableStateOf("")
   val currentQueue = mutableStateOf<List<Metadata.Track>>(emptyList())
@@ -167,9 +176,10 @@ class SpPlayerServiceManager @Inject constructor(
   }
 
   private fun setRestoredProgress(positionMs: Long, durationMs: Long) {
-    playbackProgress.value = PlaybackProgress(
-      Pair(if (durationMs > 0L) positionMs.toFloat() / durationMs.toFloat() else 0f, positionMs)
-    )
+    val range = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+    playbackProgressRange.floatValue = range
+    playbackProgressMs.longValue = positionMs
+    playbackProgress.value = PlaybackProgress(Pair(range, positionMs))
     runExtra { it.onTrackProgressChanged(positionMs) }
   }
 
@@ -304,6 +314,7 @@ class SpPlayerServiceManager @Inject constructor(
     impl.awaitService { this.seekTo(ms) }
   }
   fun setProgressPollingActive(active: Boolean) = impl.setUiActive(active)
+  fun setFullscreenExpanded(expanded: Boolean) = impl.setFullscreenExpanded(expanded)
 
   private companion object {
     const val RESUME_IN_FLIGHT_TIMEOUT_MS = 20_000L

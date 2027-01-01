@@ -20,10 +20,17 @@ class SnapcastSinkOutput : SinkOutput {
     @Volatile
     private var bytesPerSec = DEFAULT_BYTES_PER_SEC
 
+    @Volatile
+    private var currentFormat: OutputAudioFormat? = null
+
+    @Volatile
+    private var usingSnapcast = false
+
+    private val directSink = AndroidSinkOutput()
     private val backpressureLock = ReentrantLock()
     private val backpressureWake = backpressureLock.newCondition()
 
-    // Lazily allocated only if the legacy byte[] write(...) overload is invoked directly.
+    // Lazily allocated only if the legacy byte[] write(...) overload is invoked in Snapcast mode.
     private var fallbackDirectBuffer: ByteBuffer? = null
 
     override fun start(format: OutputAudioFormat): Boolean {
@@ -35,9 +42,20 @@ class SnapcastSinkOutput : SinkOutput {
         }
         val frameBytes = format.channels * (format.sampleSizeInBits / 8)
         bytesPerSec = maxOf(1L, format.sampleRate.toLong() * frameBytes)
+        currentFormat = format
         active = true
         SnapcastManager.onAudioOutputStarted(format.sampleRate.toInt())
-        Log.i(TAG, "SnapcastSinkOutput started (${format.sampleRate.toInt()}:${format.sampleSizeInBits}:${format.channels})")
+
+        val wantSnapcast = SnapcastManager.shouldUseSnapcastOutput()
+        if (wantSnapcast) {
+            directSink.release()
+            usingSnapcast = true
+            Log.i(TAG, "Audio output started in Snapcast mode (${format.sampleRate.toInt()}:${format.sampleSizeInBits}:${format.channels})")
+        } else {
+            directSink.start(format)
+            usingSnapcast = false
+            Log.i(TAG, "Audio output started in direct AndroidSinkOutput mode (${format.sampleRate.toInt()}:${format.sampleSizeInBits}:${format.channels}, 0 remote Snapcast clients)")
+        }
         return true
     }
 
@@ -45,29 +63,78 @@ class SnapcastSinkOutput : SinkOutput {
 
     override fun write(buffer: ByteBuffer, offset: Int, len: Int) {
         if (!active || len <= 0) return
-        writeDirectInternal(buffer, offset, len)
+        if (syncRoutingModeIfNeeded()) {
+            writeDirectInternal(buffer, offset, len)
+        } else {
+            directSink.write(buffer, offset, len)
+        }
     }
 
     override fun write(buffer: ByteArray, offset: Int, len: Int) {
         if (!active || len <= 0) return
+        if (syncRoutingModeIfNeeded()) {
+            val direct = ensureFallbackCapacity(len)
+            direct.clear()
+            direct.put(buffer, offset, len)
+            direct.flip()
+            writeDirectInternal(direct, 0, len)
+        } else {
+            directSink.write(buffer, offset, len)
+        }
+    }
 
-        val direct = ensureFallbackCapacity(len)
-        direct.clear()
-        direct.put(buffer, offset, len)
-        direct.flip()
-        writeDirectInternal(direct, 0, len)
+    /**
+     * Checks whether remote Snapcast clients are connected and switches seamlessly between
+     * direct [AndroidSinkOutput] and Snapcast server output on the single AudioSink writer thread.
+     *
+     * @return `true` if PCM should be routed to Snapcast, `false` for direct [AndroidSinkOutput].
+     */
+    private fun syncRoutingModeIfNeeded(): Boolean {
+        val wantSnapcast = SnapcastManager.shouldUseSnapcastOutput()
+        if (wantSnapcast == usingSnapcast) return usingSnapcast
+
+        if (wantSnapcast) {
+            directSink.release()
+            usingSnapcast = true
+            Log.i(TAG, "Switched audio output: Direct AndroidSinkOutput -> Snapcast (remote client connected)")
+        } else {
+            val fmt = currentFormat
+            if (fmt != null) {
+                try {
+                    directSink.start(fmt)
+                    usingSnapcast = false
+                    Log.i(TAG, "Switched audio output: Snapcast -> Direct AndroidSinkOutput (0 remote clients)")
+                } catch (e: Exception) {
+                    Log.w(TAG, "Failed switching back to direct AndroidSinkOutput; staying on Snapcast", e)
+                }
+            }
+        }
+        return usingSnapcast
     }
 
     private fun writeDirectInternal(directBuffer: ByteBuffer, baseOffset: Int, len: Int) {
         var pos = 0
         while (pos < len && active) {
+            if (!SnapcastManager.shouldUseSnapcastOutput()) {
+                // Remote client disconnected while blocked on Snapcast backpressure; switch immediately
+                val fmt = currentFormat
+                if (fmt != null) {
+                    try {
+                        directSink.start(fmt)
+                        usingSnapcast = false
+                        Log.i(TAG, "Switched audio output mid-write: Snapcast -> Direct AndroidSinkOutput")
+                        directSink.write(directBuffer, baseOffset + pos, len - pos)
+                        return
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Mid-write fallback to direct AndroidSinkOutput failed", e)
+                    }
+                }
+            }
             val remaining = len - pos
             val written = SnapcastManager.writePcmDirect(directBuffer, baseOffset + pos, remaining)
             when {
                 written > 0 -> pos += written
                 written == 0 -> {
-                    // Pace backoff to the remaining audio block duration (8-16 ms) rather than
-                    // waking every 5 ms, and wake immediately if stop()/release()/close() is called.
                     val waitMs = ((remaining * 1000L) / bytesPerSec)
                         .coerceIn(MIN_BACKPRESSURE_WAIT_MS, MAX_BACKPRESSURE_WAIT_MS)
                     backpressureLock.withLock {
@@ -88,17 +155,25 @@ class SnapcastSinkOutput : SinkOutput {
     override fun setVolume(volume: Float): Boolean = false
 
     override fun flush() {
+        if (!usingSnapcast) {
+            directSink.flush()
+        }
     }
 
     private fun deactivate() {
         active = false
+        directSink.release()
         backpressureLock.withLock {
             backpressureWake.signalAll()
         }
     }
 
     override fun stop() {
-        deactivate()
+        active = false
+        directSink.stop()
+        backpressureLock.withLock {
+            backpressureWake.signalAll()
+        }
     }
 
     override fun release() {
@@ -107,6 +182,7 @@ class SnapcastSinkOutput : SinkOutput {
 
     override fun close() {
         deactivate()
+        currentFormat = null
     }
 
     private fun ensureFallbackCapacity(requiredBytes: Int): ByteBuffer {

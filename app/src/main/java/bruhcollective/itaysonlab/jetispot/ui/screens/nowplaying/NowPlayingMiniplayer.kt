@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,14 +16,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -31,7 +33,6 @@ import androidx.compose.ui.unit.sp
 import bruhcollective.itaysonlab.jetispot.R
 import bruhcollective.itaysonlab.jetispot.core.SpPlayerServiceManager
 import bruhcollective.itaysonlab.jetispot.ui.ext.compositeSurfaceElevation
-import bruhcollective.itaysonlab.jetispot.ui.shared.MarqueeText
 import bruhcollective.itaysonlab.jetispot.ui.shared.PlayPauseButton
 import bruhcollective.itaysonlab.jetispot.ui.shared.PreviewableAsyncImage
 import bruhcollective.itaysonlab.jetispot.ui.shared.PreviewableSyncImage
@@ -44,21 +45,28 @@ fun NowPlayingMiniplayer(
     modifier: Modifier,
 ) {
     val bgColor = MaterialTheme.colorScheme.compositeSurfaceElevation(8.dp)
+    val progressColor = MaterialTheme.colorScheme.primary
+    val trackColor = MaterialTheme.colorScheme.surfaceVariant
     Box(
         modifier = modifier
             .clip(miniplayerShape)
             .background(bgColor)
     ) {
-            LinearProgressIndicator(
-                progress = { viewModel.currentPosition.value.progressRange },
-                color = MaterialTheme.colorScheme.primary,
-                gapSize = 0.dp,
-                strokeCap = StrokeCap.Butt,
-                drawStopIndicator = {},
+            Spacer(
                 modifier = Modifier
                     .height(2.dp)
                     .fillMaxWidth()
                     .align(Alignment.BottomCenter)
+                    .drawBehind {
+                        drawRect(color = trackColor)
+                        val frac = viewModel.currentProgressRange.floatValue.coerceIn(0f, 1f)
+                        if (frac > 0f) {
+                            drawRect(
+                                color = progressColor,
+                                size = Size(size.width * frac, size.height)
+                            )
+                        }
+                    }
             )
             Row(
                 Modifier
@@ -100,7 +108,7 @@ fun NowPlayingMiniplayer(
                         .align(Alignment.CenterVertically),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    MarqueeText(
+                    Text(
                         if (track.title == "Unknown Title") stringResource(
                             id = R.string.unknown_title
                         ) else track.title,
@@ -111,7 +119,7 @@ fun NowPlayingMiniplayer(
                         fontWeight = FontWeight.Bold
                     )
 
-                    MarqueeText(
+                    Text(
                         if (track.artist == "Unknown Artist") stringResource(
                             id = R.string.unknown_artist
                         ) else track.artist,

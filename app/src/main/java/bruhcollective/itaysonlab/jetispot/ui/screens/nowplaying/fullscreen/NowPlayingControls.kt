@@ -91,7 +91,7 @@ fun NowPlayingControls(
     NowPlayingControls(
         modifier = modifier,
         artwork = { ControlsArtwork(viewModel) },
-        header = { ControlsHeader(scope, sheetState, viewModel) },
+        header = { ControlsHeader(scope, sheetState, viewModel, isVisible) },
         mainButtons = { ControlsMainButtons(viewModel, queueOpened, setQueueOpened) },
         seekbar = { ControlsSeekbar(viewModel, isVisible) },
         lyrics = { NowPlayingLyricsContainer(viewModel, lyricsOpened, setLyricsOpened) },
@@ -165,6 +165,7 @@ private fun ControlsHeader(
     scope: CoroutineScope,
     sheetState: NowPlayingSheetState,
     viewModel: NowPlayingViewModel,
+    isVisible: Boolean,
 ) {
     val navController = LocalNavigationController.current
     ControlsHeader(
@@ -175,7 +176,8 @@ private fun ControlsHeader(
         currentTrackArtist = viewModel.currentTrack.value.artist,
         onArtistClick = {
             viewModel.navigateToArtist(scope, sheetState, navController)
-        }
+        },
+        isVisible = isVisible,
     )
 }
 
@@ -185,6 +187,7 @@ private fun ControlsHeader(
     onTitleClick: () -> Unit,
     currentTrackArtist: String,
     onArtistClick: () -> Unit,
+    isVisible: Boolean = true,
 ) {
     MarqueeText(
         text = currentTrackTitle,
@@ -197,7 +200,9 @@ private fun ControlsHeader(
             ),
         fontSize = 24.sp,
         fontWeight = FontWeight.Bold,
-        color = oppositeColorOfSystem(1f)
+        color = oppositeColorOfSystem(1f),
+        enabled = isVisible,
+        iterations = 2,
     )
     Spacer(Modifier.height(2.dp))
 
@@ -214,7 +219,9 @@ private fun ControlsHeader(
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         fontSize = 16.sp,
-        color = oppositeColorOfSystem(0.75f)
+        color = oppositeColorOfSystem(0.75f),
+        enabled = isVisible,
+        iterations = 2,
     )
 }
 
@@ -389,7 +396,8 @@ private fun ControlsSeekbar(
 ) {
     ControlsSeekbar(
         durationMs = viewModel.currentTrack.value.duration,
-        playbackProgress = if (isVisible) viewModel.currentPosition.value else null,
+        progressRange = if (isVisible) viewModel.currentProgressRange.floatValue else 0f,
+        progressMs = if (isVisible) viewModel.currentProgressMs.longValue else 0L,
         onValueChangeFinished = viewModel::seekTo,
         isPlaying = viewModel.currentState.value == SpPlayerServiceManager.PlaybackState.Playing,
         isVisible = isVisible,
@@ -399,13 +407,12 @@ private fun ControlsSeekbar(
 @Composable
 private fun ControlsSeekbar(
     durationMs: Long,
-    playbackProgress: SpPlayerServiceManager.PlaybackProgress?,
+    progressRange: Float,
+    progressMs: Long,
     onValueChangeFinished: (Long) -> Unit,
     isPlaying: Boolean,
     isVisible: Boolean,
 ) {
-    val progressRange = playbackProgress?.progressRange ?: 0f
-    val progressMs = playbackProgress?.progressMilliseconds ?: 0L
     val sliderState = rememberSliderState(progressRange)
 
     val interactionSource = remember { MutableInteractionSource() }
@@ -512,22 +519,14 @@ private fun ControlsSeekbar(
 @Composable
 private fun ControlsSeekbarPreview() {
     val durationMs = 5000L
-    var playbackProgress by remember {
-        mutableStateOf(
-            SpPlayerServiceManager.PlaybackProgress(androidx.core.util.Pair(0.4F, 2000L))
-        )
-    }
+    var progressMs by remember { mutableStateOf(2000L) }
     Column {
         ControlsSeekbar(
             durationMs = durationMs,
-            playbackProgress = playbackProgress,
+            progressRange = (progressMs.toFloat() / durationMs).coerceIn(0f, 1f),
+            progressMs = progressMs,
             onValueChangeFinished = { seekMs ->
-                playbackProgress = SpPlayerServiceManager.PlaybackProgress(
-                    androidx.core.util.Pair(
-                        (seekMs.toFloat() / durationMs).coerceIn(0f, 1f),
-                        seekMs,
-                    )
-                )
+                progressMs = seekMs
             },
             isPlaying = true,
             isVisible = true,
@@ -539,11 +538,7 @@ private fun ControlsSeekbarPreview() {
 @Composable
 private fun NowPlayingControlsPreview() {
     val durationMs = 5000L
-    var playbackProgress by remember {
-        mutableStateOf(
-            SpPlayerServiceManager.PlaybackProgress(androidx.core.util.Pair(0.4F, 2000L))
-        )
-    }
+    var progressMs by remember { mutableStateOf(2000L) }
     NowPlayingControls(
         artwork = {
             ControlsArtwork(
@@ -557,6 +552,7 @@ private fun NowPlayingControlsPreview() {
                 onTitleClick = {},
                 currentTrackArtist = "artist",
                 onArtistClick = {},
+                isVisible = true,
             )
         },
         mainButtons = {
@@ -579,14 +575,10 @@ private fun NowPlayingControlsPreview() {
         seekbar = {
             ControlsSeekbar(
                 durationMs = durationMs,
-                playbackProgress = playbackProgress,
+                progressRange = (progressMs.toFloat() / durationMs).coerceIn(0f, 1f),
+                progressMs = progressMs,
                 onValueChangeFinished = { seekMs ->
-                    playbackProgress = SpPlayerServiceManager.PlaybackProgress(
-                        androidx.core.util.Pair(
-                            (seekMs.toFloat() / durationMs).coerceIn(0f, 1f),
-                            seekMs,
-                        )
-                    )
+                    progressMs = seekMs
                 },
                 isPlaying = true,
                 isVisible = true,
