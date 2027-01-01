@@ -252,6 +252,7 @@ class SpPlayerServiceImpl(
     lastReportedRange = range
     manager.playbackProgressRange.floatValue = range
     manager.playbackProgressMs.longValue = p
+    manager.notifyCollapsedProgress(range)
     if (fullscreenExpanded) {
       manager.runExtra {
         it.onTrackProgressChanged(p)
@@ -276,8 +277,8 @@ class SpPlayerServiceImpl(
 
   companion object {
     private const val PROGRESS_POLL_INTERVAL_EXPANDED_MS = 200L
-    private const val PROGRESS_POLL_INTERVAL_COLLAPSED_MS = 1_000L
-    private const val COLLAPSED_MIN_RANGE_DELTA = 0.002f
+    private const val PROGRESS_POLL_INTERVAL_COLLAPSED_MS = 2_000L
+    private const val COLLAPSED_MIN_RANGE_DELTA = 0.005f
     private const val CONTROLLER_CONNECT_TIMEOUT_MS = 10_000L
   }
 }
