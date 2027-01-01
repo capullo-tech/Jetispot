@@ -21,11 +21,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import bruhcollective.itaysonlab.jetispot.core.lyrics.SpLyricsController
@@ -38,7 +40,25 @@ fun NowPlayingLyricsContainer(
     setLyricsOpened: (Boolean) -> Unit,
 ) {
     val lyricsController = viewModel.spLyricsController
-    val lyricsState = lyricsController.currentLyricsState
+    NowPlayingLyricsContainer(
+        lyricsState = lyricsController.currentLyricsState,
+        currentLine = { lyricsController.currentSongLine },
+        lyricsOpened = lyricsOpened,
+        setLyricsOpened = setLyricsOpened,
+        backgroundColor = viewModel.currentBgColor.value,
+        onLyricsCardPositioned = { viewModel.lyricsCardParams = it },
+    )
+}
+
+@Composable
+fun NowPlayingLyricsContainer(
+    lyricsState: SpLyricsController.LyricsState,
+    currentLine: () -> String,
+    lyricsOpened: Boolean,
+    setLyricsOpened: (Boolean) -> Unit,
+    backgroundColor: Color,
+    onLyricsCardPositioned: (Pair<Offset, IntSize>) -> Unit,
+) {
     val isReady = lyricsState == SpLyricsController.LyricsState.Ready
     val contentAlpha = when (lyricsState) {
         SpLyricsController.LyricsState.Ready -> 1f
@@ -46,14 +66,16 @@ fun NowPlayingLyricsContainer(
         SpLyricsController.LyricsState.Unavailable -> 0.45f
     }
     val previewText = when (lyricsState) {
-        SpLyricsController.LyricsState.Ready -> lyricsController.currentSongLine.ifBlank { "\uD83C\uDFB5" }
+        SpLyricsController.LyricsState.Ready -> currentLine().ifBlank { "\uD83C\uDFB5" }
         SpLyricsController.LyricsState.Loading -> "Loading lyrics…"
         SpLyricsController.LyricsState.Unavailable -> "No lyrics available"
     }
 
     val backdropAlpha = if (lyricsState == SpLyricsController.LyricsState.Unavailable) 0.12f else 0.2f
-    val backdropColor = viewModel.currentBgColor.value.let { bg ->
-        if (bg == Color.Transparent) oppositeColorOfSystem(alpha = backdropAlpha) else bg.copy(alpha = backdropAlpha)
+    val backdropColor = if (backgroundColor == Color.Transparent) {
+        oppositeColorOfSystem(alpha = backdropAlpha)
+    } else {
+        backgroundColor.copy(alpha = backdropAlpha)
     }
 
     val lyricsCoordsHolder = androidx.compose.runtime.remember {
@@ -67,7 +89,7 @@ fun NowPlayingLyricsContainer(
             .background(backdropColor)
             .clickable(enabled = isReady) {
                 lyricsCoordsHolder[0]?.takeIf { it.isAttached }?.let { coords ->
-                    viewModel.lyricsCardParams = coords.positionInWindow() to coords.size
+                    onLyricsCardPositioned(coords.positionInWindow() to coords.size)
                 }
                 setLyricsOpened(!lyricsOpened)
             }
