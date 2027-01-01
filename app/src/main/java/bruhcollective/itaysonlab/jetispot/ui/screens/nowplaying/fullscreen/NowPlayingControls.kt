@@ -28,7 +28,6 @@ import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -50,7 +49,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -61,14 +62,15 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import bruhcollective.itaysonlab.jetispot.core.SpPlayerServiceManager
+import bruhcollective.itaysonlab.jetispot.core.lyrics.SpLyricsController
 import bruhcollective.itaysonlab.jetispot.core.util.SpUtils
+import bruhcollective.itaysonlab.jetispot.ui.navigation.LocalNavigationController
 import bruhcollective.itaysonlab.jetispot.ui.screens.nowplaying.NowPlayingSheetState
 import bruhcollective.itaysonlab.jetispot.ui.screens.nowplaying.NowPlayingViewModel
 import bruhcollective.itaysonlab.jetispot.ui.shared.MarqueeText
 import bruhcollective.itaysonlab.jetispot.ui.shared.PlayPauseButton
 import bruhcollective.itaysonlab.jetispot.ui.shared.PreviewableAsyncImage
 import bruhcollective.itaysonlab.jetispot.ui.shared.PreviewableSyncImage
-import bruhcollective.itaysonlab.jetispot.ui.shared.navClickable
 import com.spotify.metadata.Metadata
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -86,16 +88,35 @@ fun NowPlayingControls(
     isVisible: Boolean,
     modifier: Modifier
 ) {
+    NowPlayingControls(
+        modifier = modifier,
+        artwork = { ControlsArtwork(viewModel) },
+        header = { ControlsHeader(scope, sheetState, viewModel) },
+        mainButtons = { ControlsMainButtons(viewModel, queueOpened, setQueueOpened) },
+        seekbar = { ControlsSeekbar(viewModel, isVisible) },
+        lyrics = { NowPlayingLyricsContainer(viewModel, lyricsOpened, setLyricsOpened) },
+    )
+}
+
+@Composable
+private fun NowPlayingControls(
+    artwork: @Composable () -> Unit,
+    header: @Composable () -> Unit,
+    mainButtons: @Composable () -> Unit,
+    seekbar: @Composable () -> Unit,
+    lyrics: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Column(modifier, verticalArrangement = Arrangement.Bottom) {
-        ControlsArtwork(viewModel)
+        artwork()
         Spacer(Modifier.height(16.dp))
-        ControlsHeader(scope, sheetState, viewModel)
+        header()
         Spacer(Modifier.height(16.dp))
-        ControlsMainButtons(viewModel, queueOpened, setQueueOpened)
+        mainButtons()
         Spacer(Modifier.height(12.dp))
-        ControlsSeekbar(viewModel, isVisible)
+        seekbar()
         Spacer(Modifier.height(12.dp))
-        NowPlayingLyricsContainer(viewModel, lyricsOpened, setLyricsOpened)
+        lyrics()
     }
 }
 
@@ -109,7 +130,14 @@ private fun ControlsArtwork(
         } ?: viewModel.currentTrack.value.artworkUri
     }
     val artworkBitmap = viewModel.currentTrack.value.artworkCompose
+    ControlsArtwork(imageUrl, artworkBitmap)
+}
 
+@Composable
+private fun ControlsArtwork(
+    imageUrl: String?,
+    artworkBitmap: ImageBitmap?,
+) {
     Box(
         modifier = Modifier
             .padding(horizontal = 14.dp)
@@ -138,36 +166,220 @@ private fun ControlsHeader(
     sheetState: NowPlayingSheetState,
     viewModel: NowPlayingViewModel,
 ) {
+    val navController = LocalNavigationController.current
+    ControlsHeader(
+        currentTrackTitle = viewModel.currentTrack.value.title,
+        onTitleClick = {
+            viewModel.navigateToSource(scope, sheetState, navController)
+        },
+        currentTrackArtist = viewModel.currentTrack.value.artist,
+        onArtistClick = {
+            viewModel.navigateToArtist(scope, sheetState, navController)
+        }
+    )
+}
+
+@Composable
+private fun ControlsHeader(
+    currentTrackTitle: String,
+    onTitleClick: () -> Unit,
+    currentTrackArtist: String,
+    onArtistClick: () -> Unit,
+) {
     MarqueeText(
-        text = viewModel.currentTrack.value.title,
+        text = currentTrackTitle,
         modifier = Modifier
             .padding(horizontal = 14.dp)
-            .navClickable(
-                enableRipple = false
-            ) { navController ->
-                viewModel.navigateToSource(scope, sheetState, navController)
-            },
+            .clickable(
+                indication = null,
+                interactionSource = remember { MutableInteractionSource() },
+                onClick = onTitleClick,
+            ),
         fontSize = 24.sp,
         fontWeight = FontWeight.Bold,
         color = oppositeColorOfSystem(1f)
     )
-    
     Spacer(Modifier.height(2.dp))
 
-    MarqueeText(text = viewModel.currentTrack.value.artist,
+    MarqueeText(
+        text = currentTrackArtist,
         modifier = Modifier
             .alpha(0.7f)
             .padding(horizontal = 14.dp)
-            .navClickable(
-                enableRipple = false
-            ) { navController ->
-                viewModel.navigateToArtist(scope, sheetState, navController)
-            },
+            .clickable(
+                indication = null,
+                interactionSource = remember { MutableInteractionSource() },
+                onClick = onArtistClick,
+            ),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         fontSize = 16.sp,
         color = oppositeColorOfSystem(0.75f)
     )
+}
+
+@Composable
+private fun ControlsMainButtons(
+    viewModel: NowPlayingViewModel,
+    queueOpened: Boolean,
+    setQueueOpened: (Boolean) -> Unit,
+) {
+    ControlsMainButtons(
+        isLiked = viewModel.isCurrentTrackLiked.value,
+        isShuffling = viewModel.shuffleEnabled.value,
+        repeatMode = viewModel.repeatMode.value,
+        queueOpened = queueOpened,
+        setQueueOpened = setQueueOpened,
+        togglePlayPause = viewModel::togglePlayPause,
+        isPlaying = viewModel.currentState.value == SpPlayerServiceManager.PlaybackState.Playing,
+        skipPrevious = viewModel::skipPrevious,
+        skipNext = viewModel::skipNext,
+        toggleShuffle = viewModel::toggleShuffle,
+        cycleRepeatMode = viewModel::cycleRepeatMode,
+        toggleCurrentTrackLiked = viewModel::toggleCurrentTrackLiked,
+        onQueueButtonPositioned = {
+            viewModel.queueButtonParams = it
+        }
+    )
+}
+
+@Composable
+private fun ControlsMainButtons(
+    isLiked: Boolean,
+    isShuffling: Boolean,
+    repeatMode: SpPlayerServiceManager.RepeatMode,
+    queueOpened: Boolean,
+    setQueueOpened: (Boolean) -> Unit,
+    togglePlayPause: () -> Unit,
+    isPlaying: Boolean,
+    skipPrevious: () -> Unit,
+    skipNext: () -> Unit,
+    toggleShuffle: () -> Unit,
+    cycleRepeatMode: () -> Unit,
+    toggleCurrentTrackLiked: () -> Unit,
+    onQueueButtonPositioned: (Offset) -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(color = oppositeColorOfSystem(if (!isSystemInDarkTheme()) 0.75f else 1f), modifier = Modifier
+            .clip(CircleShape)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = ripple(color = systemThemeColor(alpha = 1f)),
+                onClick = togglePlayPause,
+            )
+        ) {
+            PlayPauseButton(
+                isPlaying = isPlaying,
+                color = systemThemeColor(1f),
+                modifier = Modifier
+                    .size(42.dp)
+                    .align(Alignment.CenterVertically)
+            )
+        }
+
+        Spacer(modifier = Modifier.width(12.dp))
+
+        IconButton(
+            onClick = skipPrevious,
+            modifier = Modifier
+                .clip(CircleShape)
+                .size(40.dp),
+            colors = IconButtonDefaults.iconButtonColors(containerColor = oppositeColorOfSystem(0.2f), contentColor = oppositeColorOfSystem(1f))
+        ) {
+            Icon(imageVector = Icons.Rounded.SkipPrevious, contentDescription = null)
+        }
+
+        Spacer(modifier = Modifier.width(12.dp))
+
+        IconButton(
+            onClick = skipNext,
+            modifier = Modifier
+                .clip(CircleShape)
+                .size(40.dp),
+            colors = IconButtonDefaults.iconButtonColors(containerColor = oppositeColorOfSystem(0.2f), contentColor = oppositeColorOfSystem(1f))
+        ) {
+            Icon(imageVector = Icons.Rounded.SkipNext, contentDescription = null)
+        }
+
+        Spacer(modifier = Modifier.weight(1f))
+
+        IconButton(
+            onClick = toggleShuffle,
+            modifier = Modifier
+                .clip(CircleShape)
+                .size(36.dp),
+            colors = IconButtonDefaults.iconButtonColors(
+                containerColor = if (isShuffling) oppositeColorOfSystem(0.25f) else Color.Transparent,
+                contentColor = oppositeColorOfSystem(if (isShuffling) 1f else 0.65f),
+            )
+        ) {
+            Icon(imageVector = Icons.Rounded.Shuffle, contentDescription = null, modifier = Modifier.size(20.dp))
+        }
+
+        Spacer(modifier = Modifier.width(4.dp))
+
+        IconButton(
+            onClick = cycleRepeatMode,
+            modifier = Modifier
+                .clip(CircleShape)
+                .size(36.dp),
+            colors = IconButtonDefaults.iconButtonColors(
+                containerColor = if (repeatMode != SpPlayerServiceManager.RepeatMode.None) oppositeColorOfSystem(0.25f) else Color.Transparent,
+                contentColor = oppositeColorOfSystem(if (repeatMode != SpPlayerServiceManager.RepeatMode.None) 1f else 0.65f),
+            )
+        ) {
+            Icon(
+                imageVector = if (repeatMode == SpPlayerServiceManager.RepeatMode.Track) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+
+        Spacer(modifier = Modifier.width(4.dp))
+
+        IconButton(
+            onClick = toggleCurrentTrackLiked,
+            modifier = Modifier
+                .clip(CircleShape)
+                .size(38.dp),
+            colors = IconButtonDefaults.iconButtonColors(
+                containerColor = oppositeColorOfSystem(0.2f),
+                contentColor = oppositeColorOfSystem(1f),
+            )
+        ) {
+            Icon(
+                imageVector = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+
+        Spacer(modifier = Modifier.width(6.dp))
+
+        val queueCoordsHolder = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+        IconButton(
+            onClick = {
+                queueCoordsHolder[0]?.takeIf { it.isAttached }?.let { coords ->
+                    onQueueButtonPositioned(coords.positionInRoot())
+                }
+                setQueueOpened(!queueOpened)
+            },
+            modifier = Modifier
+                .clip(CircleShape)
+                .size(38.dp)
+                .onGloballyPositioned { coords ->
+                    queueCoordsHolder[0] = coords
+                },
+            colors = IconButtonDefaults.iconButtonColors(containerColor = oppositeColorOfSystem(0.2f), contentColor = oppositeColorOfSystem(1f))
+        ) {
+            Icon(imageVector = Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null)
+        }
+    }
 }
 
 @Composable
@@ -296,139 +508,6 @@ private fun ControlsSeekbar(
     }
 }
 
-@Composable
-private fun ControlsMainButtons(
-    viewModel: NowPlayingViewModel,
-    queueOpened: Boolean,
-    setQueueOpened: (Boolean) -> Unit,
-) {
-    val isLiked = viewModel.isCurrentTrackLiked.value
-    val isShuffling = viewModel.shuffleEnabled.value
-    val repeatMode = viewModel.repeatMode.value
-
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Surface(color = oppositeColorOfSystem(if (!isSystemInDarkTheme()) 0.75f else 1f), modifier = Modifier
-            .clip(CircleShape)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = ripple(color = systemThemeColor(alpha = 1f))
-            ) {
-                viewModel.togglePlayPause()
-            }) {
-            PlayPauseButton(
-                isPlaying = viewModel.currentState.value == SpPlayerServiceManager.PlaybackState.Playing,
-                color = systemThemeColor(1f),
-                modifier = Modifier
-                    .size(42.dp)
-                    .align(Alignment.CenterVertically)
-            )
-        }
-
-        Spacer(modifier = Modifier.width(12.dp))
-
-        IconButton(
-            onClick = { viewModel.skipPrevious() },
-            modifier = Modifier
-                .clip(CircleShape)
-                .size(40.dp),
-            colors = IconButtonDefaults.iconButtonColors(containerColor = oppositeColorOfSystem(0.2f), contentColor = oppositeColorOfSystem(1f))
-        ) {
-            Icon(imageVector = Icons.Rounded.SkipPrevious, contentDescription = null)
-        }
-
-        Spacer(modifier = Modifier.width(12.dp))
-
-        IconButton(
-            onClick = { viewModel.skipNext() },
-            modifier = Modifier
-                .clip(CircleShape)
-                .size(40.dp),
-            colors = IconButtonDefaults.iconButtonColors(containerColor = oppositeColorOfSystem(0.2f), contentColor = oppositeColorOfSystem(1f))
-        ) {
-            Icon(imageVector = Icons.Rounded.SkipNext, contentDescription = null)
-        }
-
-        Spacer(modifier = Modifier.weight(1f))
-
-        IconButton(
-            onClick = { viewModel.toggleShuffle() },
-            modifier = Modifier
-                .clip(CircleShape)
-                .size(36.dp),
-            colors = IconButtonDefaults.iconButtonColors(
-                containerColor = if (isShuffling) oppositeColorOfSystem(0.25f) else Color.Transparent,
-                contentColor = oppositeColorOfSystem(if (isShuffling) 1f else 0.65f),
-            )
-        ) {
-            Icon(imageVector = Icons.Rounded.Shuffle, contentDescription = null, modifier = Modifier.size(20.dp))
-        }
-
-        Spacer(modifier = Modifier.width(4.dp))
-
-        IconButton(
-            onClick = { viewModel.cycleRepeatMode() },
-            modifier = Modifier
-                .clip(CircleShape)
-                .size(36.dp),
-            colors = IconButtonDefaults.iconButtonColors(
-                containerColor = if (repeatMode != SpPlayerServiceManager.RepeatMode.None) oppositeColorOfSystem(0.25f) else Color.Transparent,
-                contentColor = oppositeColorOfSystem(if (repeatMode != SpPlayerServiceManager.RepeatMode.None) 1f else 0.65f),
-            )
-        ) {
-            Icon(
-                imageVector = if (repeatMode == SpPlayerServiceManager.RepeatMode.Track) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-
-        Spacer(modifier = Modifier.width(4.dp))
-
-        IconButton(
-            onClick = { viewModel.toggleCurrentTrackLiked() },
-            modifier = Modifier
-                .clip(CircleShape)
-                .size(38.dp),
-            colors = IconButtonDefaults.iconButtonColors(
-                containerColor = oppositeColorOfSystem(0.2f),
-                contentColor = oppositeColorOfSystem(1f),
-            )
-        ) {
-            Icon(
-                imageVector = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-
-        Spacer(modifier = Modifier.width(6.dp))
-
-        val queueCoordsHolder = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
-        IconButton(
-            onClick = {
-                queueCoordsHolder[0]?.takeIf { it.isAttached }?.let { coords ->
-                    viewModel.queueButtonParams = coords.positionInRoot()
-                }
-                setQueueOpened(!queueOpened)
-            },
-            modifier = Modifier
-                .clip(CircleShape)
-                .size(38.dp)
-                .onGloballyPositioned { coords ->
-                    queueCoordsHolder[0] = coords
-                },
-            colors = IconButtonDefaults.iconButtonColors(containerColor = oppositeColorOfSystem(0.2f), contentColor = oppositeColorOfSystem(1f))
-        ) {
-            Icon(imageVector = Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null)
-        }
-    }
-}
-
 @Preview(showBackground = true)
 @Composable
 private fun ControlsSeekbarPreview() {
@@ -454,4 +533,74 @@ private fun ControlsSeekbarPreview() {
             isVisible = true,
         )
     }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun NowPlayingControlsPreview() {
+    val durationMs = 5000L
+    var playbackProgress by remember {
+        mutableStateOf(
+            SpPlayerServiceManager.PlaybackProgress(androidx.core.util.Pair(0.4F, 2000L))
+        )
+    }
+    NowPlayingControls(
+        artwork = {
+            ControlsArtwork(
+                imageUrl = null,
+                artworkBitmap = null,
+            )
+        },
+        header = {
+            ControlsHeader(
+                currentTrackTitle = "song",
+                onTitleClick = {},
+                currentTrackArtist = "artist",
+                onArtistClick = {},
+            )
+        },
+        mainButtons = {
+            ControlsMainButtons(
+                isLiked = true,
+                isShuffling = false,
+                repeatMode = SpPlayerServiceManager.RepeatMode.None,
+                queueOpened = false,
+                setQueueOpened = {},
+                togglePlayPause = {},
+                isPlaying = true,
+                skipPrevious = {},
+                skipNext = {},
+                toggleShuffle = {},
+                cycleRepeatMode = {},
+                toggleCurrentTrackLiked = {},
+                onQueueButtonPositioned = {},
+            )
+        },
+        seekbar = {
+            ControlsSeekbar(
+                durationMs = durationMs,
+                playbackProgress = playbackProgress,
+                onValueChangeFinished = { seekMs ->
+                    playbackProgress = SpPlayerServiceManager.PlaybackProgress(
+                        androidx.core.util.Pair(
+                            (seekMs.toFloat() / durationMs).coerceIn(0f, 1f),
+                            seekMs,
+                        )
+                    )
+                },
+                isPlaying = true,
+                isVisible = true,
+            )
+        },
+        lyrics = {
+            NowPlayingLyricsContainer(
+                lyricsState = SpLyricsController.LyricsState.Loading,
+                currentLine = { "" },
+                lyricsOpened = false,
+                setLyricsOpened = {},
+                backgroundColor = Color.Transparent,
+                onLyricsCardPositioned = {},
+            )
+        },
+    )
 }
