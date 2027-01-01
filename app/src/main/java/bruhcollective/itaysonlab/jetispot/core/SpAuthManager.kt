@@ -3,6 +3,7 @@ package bruhcollective.itaysonlab.jetispot.core
 import android.util.Log
 import bruhcollective.itaysonlab.jetispot.core.collection.SpCollectionManager
 import com.tencent.mmkv.MMKV
+import dagger.Lazy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -20,16 +21,16 @@ import javax.inject.Singleton
 @Singleton
 class SpAuthManager @Inject constructor(
     private val spSessionManager: SpSessionManager,
-    private val spPlayerManager: SpPlayerManager,
-    private val spCollectionManager: SpCollectionManager,
-    private val lastPlaybackStore: LastPlaybackStore,
+    private val spPlayerManager: Lazy<SpPlayerManager>,
+    private val spCollectionManager: Lazy<SpCollectionManager>,
+    private val lastPlaybackStore: Lazy<LastPlaybackStore>,
 ) {
     private val authScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var storedAuthDeferred: Deferred<AuthResult>? = null
 
     suspend fun authSuccess() = withContext(Dispatchers.IO) {
-        authScope.launch { spPlayerManager.createPlayer() }
-        authScope.launch { spCollectionManager.init() }
+        authScope.launch { spPlayerManager.get().createPlayer() }
+        authScope.launch { spCollectionManager.get().init() }
     }
 
     fun prefetchStoredAuth() {
@@ -48,8 +49,11 @@ class SpAuthManager @Inject constructor(
             runCatching {
                 val session = createStoredSessionWithRetry()
                 spSessionManager.setSession(session)
-                authScope.launch { spPlayerManager.createPlayer() }
-                authScope.launch { spCollectionManager.init() }
+                authScope.launch { spPlayerManager.get().createPlayer() }
+                authScope.launch {
+                    delay(COLLECTION_INIT_DELAY_MS)
+                    spCollectionManager.get().init()
+                }
             }.fold(
                 onSuccess = {
                     Log.i("SpAuthManager", "auth stored success")
@@ -85,12 +89,13 @@ class SpAuthManager @Inject constructor(
 
     private companion object {
         val STORED_AUTH_RETRY_DELAYS_MS = longArrayOf(1_000, 3_000)
+        const val COLLECTION_INIT_DELAY_MS = 1_500L
     }
 
     fun reset() {
         Log.i("SpAuthManager", "resetting session")
         File(spSessionManager.appContext.filesDir, SpSessionManager.SP_CREDENTIALS_FILE).delete()
         runCatching { MMKV.mmkvWithID("dac_cache").clearAll() }
-        runCatching { lastPlaybackStore.clear() }
+        runCatching { lastPlaybackStore.get().clear() }
     }
 }

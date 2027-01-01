@@ -69,28 +69,35 @@ fun MarqueeText(
   textAlign: TextAlign? = null,
   lineHeight: TextUnit = TextUnit.Unspecified,
   maxLines: Int = 1,
-  overflow: TextOverflow = TextOverflow.Clip,
+  overflow: TextOverflow = TextOverflow.Ellipsis,
   softWrap: Boolean = true,
   onTextLayout: (TextLayoutResult) -> Unit = {},
   style: TextStyle? = null,
   sideGradientColor: Color = Color.Transparent,
   basicGradientColor: Color = Color.Transparent,
+  enabled: Boolean = true,
+  iterations: Int = 2,
 ) {
   val baseStyle = style ?: LocalTextStyle.current
   val resolvedStyle = remember(baseStyle) {
     baseStyle.plus(TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)))
   }
-  Text(
-    text = text,
-    textAlign = textAlign,
-    modifier = modifier
+  val finalModifier = if (enabled && iterations > 0) {
+    modifier
       .basicMarquee(
-        iterations = Int.MAX_VALUE,
+        iterations = iterations,
         initialDelayMillis = 1200,
         repeatDelayMillis = 1500,
         velocity = 36.dp,
       )
-      .then(textModifier),
+      .then(textModifier)
+  } else {
+    modifier.then(textModifier)
+  }
+  Text(
+    text = text,
+    textAlign = textAlign,
+    modifier = finalModifier,
     color = color,
     fontSize = fontSize,
     fontStyle = fontStyle,

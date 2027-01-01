@@ -34,9 +34,14 @@ import xyz.gianlu.librespot.audio.MetadataWrapper
 import xyz.gianlu.librespot.common.Utils
 import xyz.gianlu.librespot.metadata.PlayableId
 import xyz.gianlu.librespot.player.Player
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.io.OutputStreamWriter
 import java.net.InetSocketAddress
 import java.net.ServerSocket
+import java.net.Socket
 import java.nio.ByteBuffer
+import java.nio.charset.StandardCharsets
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -85,8 +90,16 @@ class SnapcastManager internal constructor(
     @Volatile
     private var pendingProfile: SnapcastCodecProfile? = null
 
+    @Volatile
+    private var useSnapcastOutput: Boolean = false
+
+    @Volatile
+    private var monitorSocket: Socket? = null
+
     private var attachedPlayer: Player? = null
     private var clientIdleStopJob: Job? = null
+    private var returnToDirectJob: Job? = null
+    private var remoteClientMonitorJob: Job? = null
     private var serverRecoveryJob: Job? = null
     private var playbackActivationJob: Job? = null
     private var qualityObserverJob: Job? = null
@@ -142,6 +155,9 @@ class SnapcastManager internal constructor(
 
     private val _codecProfile = MutableStateFlow(activeProfile)
     val codecProfile: StateFlow<SnapcastCodecProfile> = _codecProfile.asStateFlow()
+
+    private val _remoteClientCount = MutableStateFlow(0)
+    val remoteClientCount: StateFlow<Int> = _remoteClientCount.asStateFlow()
 
     private fun resolveCodecProfile(
         quality: AudioQuality = configurationManager.syncPlayerConfig().preferredQuality,
@@ -206,6 +222,7 @@ class SnapcastManager internal constructor(
                     pendingProfile = null
                     return
                 }
+                val hadRemoteClients = useSnapcastOutput
                 val clientWasRunning = client?.isRunning == true
                 Log.i(
                     TAG,
@@ -218,7 +235,10 @@ class SnapcastManager internal constructor(
                 val portsReady = waitForServerPortsFree(serverPorts, PORT_WAIT_TIMEOUT_MS)
                 startServerLocked(targetProfile)
                 shouldArmRecovery = !portsReady || canBindPort(streamPort)
-                if (clientWasRunning) {
+                if (hadRemoteClients) {
+                    useSnapcastOutput = true
+                }
+                if (clientWasRunning && useSnapcastOutput) {
                     startClientLocked()
                 }
             }
@@ -262,7 +282,7 @@ class SnapcastManager internal constructor(
             shouldArmRecovery = !portsReady || canBindPort(streamPort)
 
             val playerState = runCatching { playerProvider()?.stateWrapper?.state }.getOrNull()
-            if (playerState != null && playerState.isPlaying && !playerState.isPaused) {
+            if (useSnapcastOutput && playerState != null && playerState.isPlaying && !playerState.isPaused) {
                 startClientLocked()
             }
         }
@@ -293,12 +313,9 @@ class SnapcastManager internal constructor(
 
             val srv = server
             val cli = client
-            if (srv?.isRunning == true && cli?.isRunning == true && _clientState.value != ClientState.DISCONNECTED) {
-                return
-            }
-
+            val needClient = useSnapcastOutput
             if (srv?.isRunning == true && !canBindPort(streamPort)) {
-                if (cli == null || !cli.isRunning) {
+                if (needClient && (cli == null || !cli.isRunning)) {
                     startClientLocked()
                 }
                 return
@@ -316,7 +333,7 @@ class SnapcastManager internal constructor(
                         startServerLocked(resolveCodecProfile())
                     }
                     needsRecovery = !portsReady || canBindPort(streamPort)
-                    if (client == null || client?.isRunning != true) {
+                    if (useSnapcastOutput && (client == null || client?.isRunning != true)) {
                         startClientLocked()
                     }
                 }
@@ -365,6 +382,7 @@ class SnapcastManager internal constructor(
         ).copy(
             chunkMs = profile.chunkMs,
             bufferMs = SERVER_BUFFER_MS,
+            threads = SERVER_IO_THREADS,
         )
 
         val newServer = SnapcastServer(serverConfig)
@@ -374,10 +392,134 @@ class SnapcastManager internal constructor(
         activeProfile = profile
         _codecProfile.value = profile
         _isRunning.value = true
+        startRemoteClientMonitorLocked()
         Log.i(
             TAG,
-            "In-process SnapcastServer started (v${SnapcastNative.version()}, stream=$STREAM_NAME, codec=${profile.codec}, format=${profile.sampleFormat}, chunkMs=${profile.chunkMs})",
+            "In-process SnapcastServer started (v${SnapcastNative.version()}, threads=$SERVER_IO_THREADS, stream=$STREAM_NAME, codec=${profile.codec}, format=${profile.sampleFormat}, chunkMs=${profile.chunkMs})",
         )
+    }
+
+    private fun startRemoteClientMonitorLocked() {
+        stopRemoteClientMonitorLocked()
+        remoteClientMonitorJob = scope.launch {
+            var reqId = 0
+            while (isActive) {
+                val srvRunning = synchronized(lock) { server?.isRunning == true }
+                if (!srvRunning) return@launch
+
+                var sock: Socket? = null
+                try {
+                    sock = Socket().apply {
+                        tcpNoDelay = true
+                        connect(InetSocketAddress("127.0.0.1", controlPort), CONTROL_CONNECT_TIMEOUT_MS)
+                    }
+                    monitorSocket = sock
+                    val writer = OutputStreamWriter(sock.getOutputStream(), StandardCharsets.UTF_8)
+                    val reader = BufferedReader(InputStreamReader(sock.getInputStream(), StandardCharsets.UTF_8))
+
+                    fun requestStatus() {
+                        reqId++
+                        writer.write("""{"id":$reqId,"jsonrpc":"2.0","method":"Server.GetStatus"}""" + "\n")
+                        writer.flush()
+                    }
+
+                    requestStatus()
+                    while (isActive) {
+                        val line = reader.readLine() ?: break
+                        if (line.isBlank()) continue
+                        val msg = runCatching { JSONObject(line) }.getOrNull() ?: continue
+                        val method = msg.optString("method")
+                        when (method) {
+                            "Client.OnConnect", "Client.OnDisconnect", "Server.OnUpdate" -> {
+                                requestStatus()
+                            }
+                            "" -> {
+                                val serverObj = msg.optJSONObject("result")?.optJSONObject("server")
+                                if (serverObj != null) {
+                                    onRemoteClientCountUpdated(countRemoteConnectedClients(serverObj))
+                                }
+                            }
+                        }
+                    }
+                } catch (_: Exception) {
+                    // Socket closed on server stop/reconfigure or server still binding; retry if still running.
+                } finally {
+                    if (monitorSocket === sock) {
+                        monitorSocket = null
+                    }
+                    runCatching { sock?.close() }
+                }
+
+                if (isActive && synchronized(lock) { server?.isRunning == true }) {
+                    delay(CONTROL_RECONNECT_DELAY_MS)
+                }
+            }
+        }
+    }
+
+    private fun stopRemoteClientMonitorLocked() {
+        remoteClientMonitorJob?.cancel()
+        remoteClientMonitorJob = null
+        val sock = monitorSocket
+        monitorSocket = null
+        if (sock != null) {
+            runCatching { sock.close() }
+        }
+    }
+
+    private fun countRemoteConnectedClients(serverObj: JSONObject): Int {
+        var count = 0
+        val groups = serverObj.optJSONArray("groups") ?: return 0
+        for (i in 0 until groups.length()) {
+            val group = groups.optJSONObject(i) ?: continue
+            val clients = group.optJSONArray("clients") ?: continue
+            for (j in 0 until clients.length()) {
+                val clientObj = clients.optJSONObject(j) ?: continue
+                if (!clientObj.optBoolean("connected", false)) continue
+                val ip = clientObj.optJSONObject("host")?.optString("ip").orEmpty()
+                if (!isLoopbackIp(ip)) {
+                    count++
+                }
+            }
+        }
+        return count
+    }
+
+    private fun onRemoteClientCountUpdated(count: Int) {
+        val prev = _remoteClientCount.value
+        _remoteClientCount.value = count
+        if (count > 0) {
+            synchronized(lock) {
+                returnToDirectJob?.cancel()
+                returnToDirectJob = null
+                val wasUsing = useSnapcastOutput
+                useSnapcastOutput = true
+                if (!wasUsing || prev != count) {
+                    Log.i(TAG, "Remote Snapcast clients connected ($count) -> routing playback through Snapcast")
+                }
+                val playerState = runCatching { playerProvider?.invoke()?.stateWrapper?.state }.getOrNull()
+                if (playerState != null && playerState.isPlaying && !playerState.isPaused) {
+                    if (client == null || client?.isRunning != true) {
+                        startClientLocked()
+                    }
+                }
+            }
+        } else {
+            synchronized(lock) {
+                if (!useSnapcastOutput) return
+                if (returnToDirectJob?.isActive == true) return
+                returnToDirectJob = scope.launch {
+                    delay(RETURN_TO_DIRECT_DELAY_MS)
+                    synchronized(lock) {
+                        if (_remoteClientCount.value == 0 && useSnapcastOutput) {
+                            useSnapcastOutput = false
+                            stopClientLocked()
+                            Log.i(TAG, "0 remote Snapcast clients -> bypassing Snapcast directly to AndroidSinkOutput")
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private fun startClientLocked() {
@@ -409,7 +551,9 @@ class SnapcastManager internal constructor(
                 }
 
                 override fun onSyncStats(stats: SyncStats) {
-                    _syncStats.value = stats
+                    if (_syncStats.subscriptionCount.value > 0) {
+                        _syncStats.value = stats
+                    }
                 }
             },
         )
@@ -427,6 +571,11 @@ class SnapcastManager internal constructor(
     }
 
     private fun stopServerLocked() {
+        stopRemoteClientMonitorLocked()
+        returnToDirectJob?.cancel()
+        returnToDirectJob = null
+        useSnapcastOutput = false
+        _remoteClientCount.value = 0
         controlStreamId = null
         activeServer = null
         val existing = server
@@ -695,14 +844,20 @@ class SnapcastManager internal constructor(
         private const val PORT_WAIT_TIMEOUT_MS = 3_000L
         private const val PORT_WAIT_POLL_MS = 150L
         private const val CLIENT_IDLE_STOP_DELAY_MS = 10_000L
+        private const val RETURN_TO_DIRECT_DELAY_MS = 2_000L
+        private const val CONTROL_CONNECT_TIMEOUT_MS = 2_000
+        private const val CONTROL_RECONNECT_DELAY_MS = 1_000L
         private const val SERVER_RECOVERY_INTERVAL_MS = 1_000L
         private const val SERVER_RECOVERY_MAX_ATTEMPTS = 30
+        private const val SERVER_IO_THREADS = 1
 
         @Volatile
         private var activeServer: SnapcastServer? = null
 
         @Volatile
         private var activeManager: SnapcastManager? = null
+
+        fun shouldUseSnapcastOutput(): Boolean = activeManager?.useSnapcastOutput == true
 
         fun onAudioOutputStarted(sampleRate: Int = SnapcastCodecProfile.DEFAULT_SAMPLE_RATE) {
             activeManager?.onPlaybackActive(sampleRate)
@@ -712,6 +867,17 @@ class SnapcastManager internal constructor(
             val srv = activeServer ?: return -1
             if (!srv.isRunning) return -1
             return srv.writePcm(STREAM_NAME, buffer, offset, length)
+        }
+
+        internal fun isLoopbackIp(rawIp: String): Boolean {
+            val ip = rawIp.trim().removePrefix("[").removeSuffix("]")
+            if (ip.isEmpty()) return true
+            return ip == "127.0.0.1" ||
+                ip == "::1" ||
+                ip.equals("::ffff:127.0.0.1", ignoreCase = true) ||
+                ip.equals("localhost", ignoreCase = true) ||
+                ip.startsWith("127.") ||
+                ip.startsWith("::ffff:127.", ignoreCase = true)
         }
 
         private fun canBindPort(port: Int): Boolean {

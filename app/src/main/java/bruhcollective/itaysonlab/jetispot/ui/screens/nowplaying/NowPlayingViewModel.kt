@@ -39,6 +39,8 @@ class NowPlayingViewModel @Inject constructor(
 
   val currentTrack get() = spPlayerServiceManager.currentTrack
   val currentPosition get() = spPlayerServiceManager.playbackProgress
+  val currentProgressRange get() = spPlayerServiceManager.playbackProgressRange
+  val currentProgressMs get() = spPlayerServiceManager.playbackProgressMs
   val currentState get() = spPlayerServiceManager.playbackState
   val currentContext get() = spPlayerServiceManager.currentContext
   val currentContextUri get() = spPlayerServiceManager.currentContextUri
@@ -54,6 +56,8 @@ class NowPlayingViewModel @Inject constructor(
   private val imageCache = LruCache<String, Color>(10)
   private var imageColorTask: Job? = null
   private var likedTrackJob: Job? = null
+  private var fullscreenVisible: Boolean = false
+  private var loadedExtrasForTrackKey: String? = null
 
   private fun getCurrentTrackAsMetadata(): Metadata.Track? =
     currentQueue.value.getOrNull(currentQueuePosition.value)
@@ -131,12 +135,26 @@ class NowPlayingViewModel @Inject constructor(
     spPlayerServiceManager.unregisterExtra(this)
   }
 
-  override fun onTrackIndexChanged(new: Int) {
-    val track = currentQueue.value.getOrNull(new) ?: return
-    uiOnTrackIndexChanged.invoke(new)
-    observeLikedState(currentTrack.value.id)
+  fun setFullscreenVisible(visible: Boolean) {
+    if (fullscreenVisible == visible) return
+    fullscreenVisible = visible
+    spPlayerServiceManager.setFullscreenExpanded(visible)
+    if (visible) {
+      val index = currentQueuePosition.value
+      val track = currentQueue.value.getOrNull(index)
+      if (track != null) {
+        loadFullscreenTrackExtrasIfNeeded(track)
+      }
+      spLyricsController.setProgress(currentProgressMs.longValue)
+    }
+  }
 
-    spLyricsController.setSong(track, currentPosition.value.progressMilliseconds)
+  private fun loadFullscreenTrackExtrasIfNeeded(track: Metadata.Track) {
+    val key = Utils.bytesToHex(track.gid)
+    if (key == loadedExtrasForTrackKey) return
+    loadedExtrasForTrackKey = key
+
+    spLyricsController.setSong(track, currentProgressMs.longValue)
 
     imageColorTask?.cancel()
     imageColorTask = launch(Dispatchers.IO) {
@@ -149,8 +167,22 @@ class NowPlayingViewModel @Inject constructor(
     }
   }
 
+  override fun onTrackIndexChanged(new: Int) {
+    val track = currentQueue.value.getOrNull(new) ?: return
+    uiOnTrackIndexChanged.invoke(new)
+    observeLikedState(currentTrack.value.id)
+
+    if (fullscreenVisible) {
+      loadFullscreenTrackExtrasIfNeeded(track)
+    } else {
+      loadedExtrasForTrackKey = null
+    }
+  }
+
   override fun onTrackProgressChanged(pos: Long) {
-    spLyricsController.setProgress(pos)
+    if (fullscreenVisible) {
+      spLyricsController.setProgress(pos)
+    }
   }
 
   fun getHeaderTitle(): Int {

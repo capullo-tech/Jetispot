@@ -30,15 +30,17 @@ class SpPlayerServiceImpl(
   private var timer: Job = Job().apply { cancel() }
   private var queueMetaTask: Job? = null
   private var uiActive: Boolean = false
+  private var fullscreenExpanded: Boolean = false
   private var lastReportedPositionMs: Long = -1L
   private var lastReportedDurationMs: Long = -1L
+  private var lastReportedRange: Float = -1f
 
   private val progressFlow = flow {
     while (true) {
       if (uiActive && manager.playbackState.value == SpPlayerServiceManager.PlaybackState.Playing) {
         emit(mediaController?.currentPosition ?: 0L)
       }
-      delay(PROGRESS_POLL_INTERVAL_MS)
+      delay(if (fullscreenExpanded) PROGRESS_POLL_INTERVAL_EXPANDED_MS else PROGRESS_POLL_INTERVAL_COLLAPSED_MS)
     }
   }.catch {
     emit(0L)
@@ -50,10 +52,26 @@ class SpPlayerServiceImpl(
     if (active) {
       val mc = mediaController
       if (mc != null && mc.isConnected && manager.playbackState.value != SpPlayerServiceManager.PlaybackState.Idle) {
-        updateProgress(mc.currentPosition)
+        updateProgress(mc.currentPosition, force = true)
       }
     }
     manageTimer()
+  }
+
+  fun setFullscreenExpanded(expanded: Boolean) {
+    if (fullscreenExpanded == expanded) return
+    fullscreenExpanded = expanded
+    if (expanded && uiActive) {
+      val mc = mediaController
+      if (mc != null && mc.isConnected && manager.playbackState.value != SpPlayerServiceManager.PlaybackState.Idle) {
+        updateProgress(mc.currentPosition, force = true)
+      }
+      // Restart polling timer immediately so we don't wait out a 1000ms collapsed delay
+      if (timer.isActive) {
+        timer.cancel()
+        manageTimer()
+      }
+    }
   }
 
   override fun onConnected(controller: MediaController, allowedCommands: SessionCommandGroup) {
@@ -225,16 +243,19 @@ class SpPlayerServiceImpl(
     val duration = manager.currentTrack.value.duration
     val p = if (duration > 0L) position.coerceIn(0L, duration) else position.coerceAtLeast(0L)
     if (!force && p == lastReportedPositionMs && duration == lastReportedDurationMs) return
+    val range = if (duration == 0L) 0f else (p.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+    if (!force && !fullscreenExpanded && duration == lastReportedDurationMs && kotlin.math.abs(range - lastReportedRange) < COLLAPSED_MIN_RANGE_DELTA) {
+      return
+    }
     lastReportedPositionMs = p
     lastReportedDurationMs = duration
-    manager.playbackProgress.value = SpPlayerServiceManager.PlaybackProgress(
-      androidx.core.util.Pair(
-        if (duration == 0L) 0f else (p.toFloat() / duration.toFloat()),
-        p
-      )
-    )
-    manager.runExtra {
-      it.onTrackProgressChanged(p)
+    lastReportedRange = range
+    manager.playbackProgressRange.floatValue = range
+    manager.playbackProgressMs.longValue = p
+    if (fullscreenExpanded) {
+      manager.runExtra {
+        it.onTrackProgressChanged(p)
+      }
     }
   }
 
@@ -254,7 +275,9 @@ class SpPlayerServiceImpl(
   }
 
   companion object {
-    private const val PROGRESS_POLL_INTERVAL_MS = 200L
+    private const val PROGRESS_POLL_INTERVAL_EXPANDED_MS = 200L
+    private const val PROGRESS_POLL_INTERVAL_COLLAPSED_MS = 1_000L
+    private const val COLLAPSED_MIN_RANGE_DELTA = 0.002f
     private const val CONTROLLER_CONNECT_TIMEOUT_MS = 10_000L
   }
 }

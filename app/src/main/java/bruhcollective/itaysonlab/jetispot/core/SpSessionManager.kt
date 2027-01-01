@@ -54,9 +54,9 @@ class SpSessionManager @Inject constructor(
     private val _sessionState = MutableStateFlow<SessionState?>(null)
     val sessionState = _sessionState.asStateFlow()
 
-    val spSessionDeviceName: String = SpUtils.getDeviceName(appContext)
+    val spSessionDeviceName: String by lazy { SpUtils.getDeviceName(appContext) }
     val spSessionDeviceType: Connect.DeviceType = Connect.DeviceType.SMARTPHONE
-    val spSessionDeviceId: String = loadDeviceID()
+    val spSessionDeviceId: String by lazy { loadDeviceID() }
 
     fun loadDeviceID(): String {
         val sharedPreferences = appContext.getSharedPreferences(

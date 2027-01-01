@@ -11,7 +11,7 @@ import javax.inject.Singleton
 class SpMetadataDb @Inject constructor(
   @ApplicationContext private val context: Context
 ) {
-  private val instance = MMKV.mmkvWithID("metadata")
+  private val instance by lazy { MMKV.mmkvWithID("metadata") }
 
   fun contains(uri: String) = instance.containsKey(uri)
 
