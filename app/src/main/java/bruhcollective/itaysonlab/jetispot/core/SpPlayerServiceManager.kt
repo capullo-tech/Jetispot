@@ -61,6 +61,7 @@ class SpPlayerServiceManager @Inject constructor(
   private val coldBootPlaybackResolver: ColdBootPlaybackResolver get() = coldBootPlaybackResolverLazy.get()
   private val impl = SpPlayerServiceImpl(context, this)
   private var extraListeners = mutableListOf<ServiceExtraListener>()
+  private var collapsedProgressListener: ((Float) -> Unit)? = null
   private val scope = MainScope()
 
   private var pendingResume: LastPlaybackStore.Snapshot? = null
@@ -180,6 +181,7 @@ class SpPlayerServiceManager @Inject constructor(
     playbackProgressRange.floatValue = range
     playbackProgressMs.longValue = positionMs
     playbackProgress.value = PlaybackProgress(Pair(range, positionMs))
+    collapsedProgressListener?.invoke(range)
     runExtra { it.onTrackProgressChanged(positionMs) }
   }
 
@@ -315,6 +317,13 @@ class SpPlayerServiceManager @Inject constructor(
   }
   fun setProgressPollingActive(active: Boolean) = impl.setUiActive(active)
   fun setFullscreenExpanded(expanded: Boolean) = impl.setFullscreenExpanded(expanded)
+  fun setCollapsedProgressListener(listener: ((Float) -> Unit)?) {
+    collapsedProgressListener = listener
+    listener?.invoke(playbackProgressRange.floatValue)
+  }
+  internal fun notifyCollapsedProgress(range: Float) {
+    collapsedProgressListener?.invoke(range)
+  }
 
   private companion object {
     const val RESUME_IN_FLIGHT_TIMEOUT_MS = 20_000L

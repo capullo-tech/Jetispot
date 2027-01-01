@@ -32,6 +32,7 @@ fun NowPlayingScreen(
     setQueueOpened: (Boolean) -> Unit,
     lyricsOpened: Boolean,
     setLyricsOpened: (Boolean) -> Unit,
+    hideProgressOverlay: Boolean = false,
     viewModel: NowPlayingViewModel = hiltViewModel(),
 ) {
     val scope = rememberCoroutineScope()
@@ -70,6 +71,8 @@ fun NowPlayingScreen(
             if (!sheetState.isExpanded) {
                 NowPlayingMiniplayer(
                     viewModel = viewModel,
+                    useNativeProgressOverlay = !isFullscreenActive && !hideProgressOverlay,
+                    overlayTopOffsetPx = sheetState.collapsedOffsetPx,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(72.dp)

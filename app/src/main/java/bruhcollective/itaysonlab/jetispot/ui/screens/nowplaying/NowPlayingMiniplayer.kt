@@ -1,5 +1,10 @@
 package bruhcollective.itaysonlab.jetispot.ui.screens.nowplaying
 
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.view.View
+import android.widget.FrameLayout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -8,7 +13,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -20,11 +24,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -39,35 +49,103 @@ import bruhcollective.itaysonlab.jetispot.ui.shared.PreviewableSyncImage
 
 private val miniplayerShape = RoundedCornerShape(16.dp, 16.dp, 0.dp, 0.dp)
 
+val LocalMiniplayerProgressOverlay = staticCompositionLocalOf<MiniplayerProgressOverlay?> { null }
+
+@Stable
+class MiniplayerProgressOverlay(
+    private val view: MiniplayerProgressView,
+) {
+    private var lastHeightPx = -1
+    private var lastTopPx = Float.NaN
+
+    fun setColors(trackArgb: Int, progressArgb: Int) {
+        view.setColors(trackArgb, progressArgb)
+    }
+
+    fun setProgress(value: Float) {
+        view.setProgress(value)
+    }
+
+    fun setBounds(topPx: Float, heightPx: Int) {
+        if (heightPx <= 0) return
+        if (heightPx != lastHeightPx) {
+            lastHeightPx = heightPx
+            val lp = view.layoutParams as? FrameLayout.LayoutParams
+                ?: FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, heightPx)
+            if (lp.height != heightPx) {
+                lp.height = heightPx
+                view.layoutParams = lp
+            }
+        }
+        if (topPx != lastTopPx) {
+            lastTopPx = topPx
+            view.translationY = topPx
+        }
+    }
+
+    fun setVisible(visible: Boolean) {
+        val target = if (visible) View.VISIBLE else View.GONE
+        if (view.visibility != target) {
+            view.visibility = target
+        }
+    }
+}
+
 @Composable
 fun NowPlayingMiniplayer(
     viewModel: NowPlayingViewModel,
     modifier: Modifier,
+    useNativeProgressOverlay: Boolean = true,
+    overlayTopOffsetPx: Float = 0f,
 ) {
     val bgColor = MaterialTheme.colorScheme.compositeSurfaceElevation(8.dp)
     val progressColor = MaterialTheme.colorScheme.primary
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
+    val progressColorArgb = progressColor.toArgb()
+    val trackColorArgb = trackColor.toArgb()
+    val overlay = LocalMiniplayerProgressOverlay.current
+    val useOverlay = overlay != null && useNativeProgressOverlay && overlayTopOffsetPx > 0f
+    val density = LocalDensity.current
+    val miniplayerHeightPx = with(density) { 72.dp.roundToPx() }
+    val barHeightPx = with(density) { 2.dp.roundToPx() }.coerceAtLeast(1)
+
+    if (overlay != null) {
+        SideEffect {
+            overlay.setColors(trackColorArgb, progressColorArgb)
+            if (useOverlay) {
+                overlay.setBounds(overlayTopOffsetPx + miniplayerHeightPx - barHeightPx, barHeightPx)
+            }
+            overlay.setVisible(useOverlay)
+        }
+        DisposableEffect(overlay) {
+            onDispose {
+                overlay.setVisible(false)
+            }
+        }
+    }
+
     Box(
         modifier = modifier
-            .clip(miniplayerShape)
-            .background(bgColor)
+            .background(bgColor, miniplayerShape)
     ) {
-            Spacer(
-                modifier = Modifier
-                    .height(2.dp)
-                    .fillMaxWidth()
-                    .align(Alignment.BottomCenter)
-                    .drawBehind {
-                        drawRect(color = trackColor)
-                        val frac = viewModel.currentProgressRange.floatValue.coerceIn(0f, 1f)
-                        if (frac > 0f) {
-                            drawRect(
-                                color = progressColor,
-                                size = Size(size.width * frac, size.height)
-                            )
+            if (!useOverlay) {
+                Spacer(
+                    modifier = Modifier
+                        .height(2.dp)
+                        .fillMaxWidth()
+                        .align(Alignment.BottomCenter)
+                        .drawBehind {
+                            drawRect(color = trackColor)
+                            val frac = viewModel.currentProgressRange.floatValue.coerceIn(0f, 1f)
+                            if (frac > 0f) {
+                                drawRect(
+                                    color = progressColor,
+                                    size = Size(size.width * frac, size.height)
+                                )
+                            }
                         }
-                    }
-            )
+                )
+            }
             Row(
                 Modifier
                     .fillMaxHeight()
@@ -149,4 +227,36 @@ fun NowPlayingMiniplayer(
                 }
             }
         }
+}
+
+class MiniplayerProgressView(context: Context) : View(context) {
+    private val trackPaint = Paint()
+    private val progressPaint = Paint()
+    private var progress: Float = 0f
+
+    fun setColors(trackArgb: Int, progressArgb: Int) {
+        if (trackPaint.color != trackArgb || progressPaint.color != progressArgb) {
+            trackPaint.color = trackArgb
+            progressPaint.color = progressArgb
+            invalidate()
+        }
+    }
+
+    fun setProgress(value: Float) {
+        val clamped = value.coerceIn(0f, 1f)
+        if (clamped != progress) {
+            progress = clamped
+            invalidate()
+        }
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        canvas.drawRect(0f, 0f, w, h, trackPaint)
+        if (progress > 0f) {
+            canvas.drawRect(0f, 0f, w * progress, h, progressPaint)
+        }
+    }
 }

@@ -2,11 +2,13 @@ package bruhcollective.itaysonlab.jetispot
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.addCallback
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
-import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.AnchoredDraggableDefaults
@@ -43,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -60,6 +63,9 @@ import bruhcollective.itaysonlab.jetispot.ui.hub.LocalPlayerServiceManager
 import bruhcollective.itaysonlab.jetispot.ui.navigation.LocalNavigationController
 import bruhcollective.itaysonlab.jetispot.ui.navigation.NavigationController
 import bruhcollective.itaysonlab.jetispot.ui.screens.Screen
+import bruhcollective.itaysonlab.jetispot.ui.screens.nowplaying.LocalMiniplayerProgressOverlay
+import bruhcollective.itaysonlab.jetispot.ui.screens.nowplaying.MiniplayerProgressOverlay
+import bruhcollective.itaysonlab.jetispot.ui.screens.nowplaying.MiniplayerProgressView
 import bruhcollective.itaysonlab.jetispot.ui.screens.nowplaying.NowPlayingScreen
 import bruhcollective.itaysonlab.jetispot.ui.screens.nowplaying.NowPlayingSheetState
 import bruhcollective.itaysonlab.jetispot.ui.screens.nowplaying.rememberNowPlayingSheetState
@@ -85,6 +91,7 @@ class MainActivity : ComponentActivity() {
 
     private var provider: (() -> NavController)? = null
     private var openPlayerRequestId by mutableIntStateOf(0)
+    private var progressOverlay: MiniplayerProgressOverlay? = null
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -105,6 +112,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        playerServiceManager.setCollapsedProgressListener(null)
+        progressOverlay = null
         provider = null
         super.onDestroy()
     }
@@ -130,17 +139,48 @@ class MainActivity : ComponentActivity() {
             playerServiceManager.restoreLastPlayback()
         }
 
-        setContent {
+        val root = FrameLayout(this)
+        val composeView = ComposeView(this)
+        val progressView = MiniplayerProgressView(this).apply {
+            visibility = View.GONE
+        }
+        val overlay = MiniplayerProgressOverlay(progressView).also {
+            progressOverlay = it
+            it.setProgress(playerServiceManager.playbackProgressRange.floatValue)
+        }
+        playerServiceManager.setCollapsedProgressListener { range ->
+            overlay.setProgress(range)
+        }
+
+        composeView.setContent {
             ApplicationTheme {
-                AppShell(
-                    sessionManager = sessionManager,
-                    authManager = authManager,
-                    playerServiceManager = playerServiceManager,
-                    openPlayerRequestIdProvider = { openPlayerRequestId },
-                    onRegisterNavProvider = { provider = it },
-                )
+                CompositionLocalProvider(LocalMiniplayerProgressOverlay provides overlay) {
+                    AppShell(
+                        sessionManager = sessionManager,
+                        authManager = authManager,
+                        playerServiceManager = playerServiceManager,
+                        openPlayerRequestIdProvider = { openPlayerRequestId },
+                        onRegisterNavProvider = { provider = it },
+                    )
+                }
             }
         }
+
+        root.addView(
+            composeView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+        )
+        root.addView(
+            progressView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                0,
+            )
+        )
+        setContentView(root)
     }
 }
 
@@ -227,6 +267,7 @@ private fun AppShell(
                     setQueueOpened = { queueOpened = it },
                     lyricsOpened = lyricsOpened,
                     setLyricsOpened = { lyricsOpened = it },
+                    hideProgressOverlay = bottomSheetNavigator.navigatorSheetState.isVisible,
                 )
 
                 MainBottomNavigationBar(
@@ -298,6 +339,7 @@ private fun NowPlayingOverlayHost(
     setQueueOpened: (Boolean) -> Unit,
     lyricsOpened: Boolean,
     setLyricsOpened: (Boolean) -> Unit,
+    hideProgressOverlay: Boolean,
 ) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
@@ -352,6 +394,7 @@ private fun NowPlayingOverlayHost(
             setQueueOpened = setQueueOpened,
             lyricsOpened = lyricsOpened,
             setLyricsOpened = setLyricsOpened,
+            hideProgressOverlay = hideProgressOverlay,
         )
     }
 }
